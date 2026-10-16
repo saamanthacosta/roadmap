@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import {
+  isAbortError,
+  mapHttpError,
+  mapHttpResponse,
+  statusToCode,
+  toProviderError,
+} from './errors'
+import { ProviderError } from './types'
+
+describe('statusToCode', () => {
+  it('classifies auth, rate limit, bad request and other failures', () => {
+    expect(statusToCode(401)).toBe('auth')
+    expect(statusToCode(403)).toBe('auth')
+    expect(statusToCode(429)).toBe('rate_limit')
+    expect(statusToCode(400)).toBe('bad_request')
+    expect(statusToCode(422)).toBe('bad_request')
+    expect(statusToCode(404)).toBe('provider')
+    expect(statusToCode(500)).toBe('provider')
+  })
+})
+
+describe('mapHttpError', () => {
+  it('keeps the status and truncates the detail', () => {
+    const error = mapHttpError(401, 'x'.repeat(1000))
+    expect(error).toBeInstanceOf(ProviderError)
+    expect(error.code).toBe('auth')
+    expect(error.status).toBe(401)
+    expect(error.message.length).toBeLessThan(600)
+  })
+})
+
+describe('mapHttpResponse', () => {
+  it('reads the body into the error message', async () => {
+    const error = await mapHttpResponse(new Response('invalid api key', { status: 401 }))
+    expect(error.code).toBe('auth')
+    expect(error.message).toContain('invalid api key')
+  })
+})
+
+describe('toProviderError', () => {
+  it('passes an existing ProviderError through', () => {
+    const original = new ProviderError('rate_limit', 'slow down')
+    expect(toProviderError(original)).toBe(original)
+  })
+
+  it('maps a fetch TypeError to network', () => {
+    expect(toProviderError(new TypeError('fetch failed')).code).toBe('network')
+  })
+
+  it('maps an AbortError to network', () => {
+    const abort = new DOMException('Aborted', 'AbortError')
+    expect(isAbortError(abort)).toBe(true)
+    expect(toProviderError(abort).code).toBe('network')
+  })
+
+  it('maps anything else to provider', () => {
+    expect(toProviderError('weird').code).toBe('provider')
+  })
+})
