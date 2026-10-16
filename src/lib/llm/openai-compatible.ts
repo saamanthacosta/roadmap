@@ -14,8 +14,28 @@ import {
   type ChatRequest,
   type LLMProvider,
   type ProviderConfig,
+  type StopReason,
   type StreamDelta,
 } from './types'
+
+/**
+ * Map an OpenAI-schema `finish_reason` onto the normalized `StopReason`.
+ * Unrecognized values (including a missing reason) become `other`.
+ */
+export function mapOpenAIFinishReason(reason: unknown): StopReason {
+  switch (reason) {
+    case 'stop':
+      return 'stop'
+    case 'length':
+      return 'length'
+    case 'content_filter':
+      return 'content_filter'
+    case 'tool_calls':
+      return 'tool_call'
+    default:
+      return 'other'
+  }
+}
 
 /** Ollama's OpenAI-compatible endpoint, used when no base URL is supplied. */
 export const DEFAULT_OPENAI_COMPATIBLE_BASE_URL = 'http://localhost:11434/v1'
@@ -99,7 +119,9 @@ async function* streamChatCompletions(
       yield { text }
     }
     if (choice?.finish_reason) {
-      yield { text: '', done: true }
+      // Carry why the response ended (stop / length / content_filter / tool_call …)
+      // so the caller can tell a clean stop from a truncation.
+      yield { text: '', done: true, stopReason: mapOpenAIFinishReason(choice.finish_reason) }
       return
     }
   }

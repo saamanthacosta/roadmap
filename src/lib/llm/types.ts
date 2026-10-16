@@ -25,12 +25,21 @@ export interface ChatRequest {
   maxTokens?: number
 }
 
+/**
+ * Normalized reason a streamed response ended, so callers never read a vendor
+ * field (`finish_reason`, `stop_reason`, …). Adapters map their own values onto
+ * this union; anything unrecognized becomes `other`.
+ */
+export type StopReason = 'stop' | 'length' | 'content_filter' | 'tool_call' | 'other'
+
 /** One increment of a streamed response. */
 export interface StreamDelta {
   /** The incremental text produced by this delta. */
   text: string
   /** True on the terminal delta when the provider explicitly signals completion. */
   done?: boolean
+  /** Normalized stop reason, carried on the terminal delta when the provider reports one. */
+  stopReason?: StopReason
 }
 
 /**

@@ -59,7 +59,7 @@ describe('openai adapter', () => {
     expect(body.max_tokens).toBe(128)
   })
 
-  it('emits a terminal done delta on finish_reason', async () => {
+  it('emits a terminal done delta carrying the normalized stop reason', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -74,7 +74,29 @@ describe('openai adapter', () => {
     const deltas = await collect(() =>
       openAIProvider.stream(request, config, new AbortController().signal),
     )
-    expect(deltas).toEqual([{ text: 'Hi' }, { text: '', done: true }])
+    expect(deltas).toEqual([{ text: 'Hi' }, { text: '', done: true, stopReason: 'stop' }])
+  })
+
+  it.each([
+    ['length', 'length'],
+    ['content_filter', 'content_filter'],
+    ['tool_calls', 'tool_call'],
+    ['something_new', 'other'],
+  ])('maps finish_reason %s to stopReason %s', async (finishReason, stopReason) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseResponse([
+          `{"choices":[{"delta":{},"finish_reason":${JSON.stringify(finishReason)}}]}`,
+          '[DONE]',
+        ]),
+      ),
+    )
+
+    const deltas = await collect(() =>
+      openAIProvider.stream(request, config, new AbortController().signal),
+    )
+    expect(deltas).toEqual([{ text: '', done: true, stopReason }])
   })
 
   it('skips malformed frames instead of crashing', async () => {

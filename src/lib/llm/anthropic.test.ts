@@ -91,13 +91,14 @@ describe('anthropic adapter', () => {
     expect(body.messages).toEqual([{ role: 'user', content: 'hi' }])
   })
 
-  it('yields text deltas and a terminal done delta', async () => {
+  it('yields text deltas and a terminal done delta carrying the stop reason', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
         sseResponse([
           '{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hel"}}',
           '{"type":"content_block_delta","delta":{"type":"text_delta","text":"lo"}}',
+          '{"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
           '{"type":"message_stop"}',
         ]),
       ),
@@ -106,7 +107,43 @@ describe('anthropic adapter', () => {
     const deltas = await collect(() =>
       anthropicProvider.stream(request, config, new AbortController().signal),
     )
-    expect(deltas).toEqual([{ text: 'Hel' }, { text: 'lo' }, { text: '', done: true }])
+    expect(deltas).toEqual([
+      { text: 'Hel' },
+      { text: 'lo' },
+      { text: '', done: true, stopReason: 'stop' },
+    ])
+  })
+
+  it.each([
+    ['end_turn', 'stop'],
+    ['stop_sequence', 'stop'],
+    ['max_tokens', 'length'],
+    ['tool_use', 'tool_call'],
+    ['something_new', 'other'],
+  ])('maps stop_reason %s to stopReason %s', async (stopReason, normalized) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseResponse([
+          `{"type":"message_delta","delta":{"stop_reason":${JSON.stringify(stopReason)}}}`,
+          '{"type":"message_stop"}',
+        ]),
+      ),
+    )
+
+    const deltas = await collect(() =>
+      anthropicProvider.stream(request, config, new AbortController().signal),
+    )
+    expect(deltas).toEqual([{ text: '', done: true, stopReason: normalized }])
+  })
+
+  it('defaults to the other stop reason when message_stop carries none', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse(['{"type":"message_stop"}'])))
+
+    const deltas = await collect(() =>
+      anthropicProvider.stream(request, config, new AbortController().signal),
+    )
+    expect(deltas).toEqual([{ text: '', done: true, stopReason: 'other' }])
   })
 
   it('surfaces a stream error event as a typed provider error', async () => {

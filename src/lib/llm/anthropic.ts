@@ -16,6 +16,7 @@ import {
   type ChatRequest,
   type LLMProvider,
   type ProviderConfig,
+  type StopReason,
   type StreamDelta,
 } from './types'
 
@@ -23,6 +24,24 @@ export const ANTHROPIC_BASE_URL = 'https://api.anthropic.com/v1'
 export const ANTHROPIC_DEFAULT_MODEL = 'claude-3-5-sonnet-latest'
 export const ANTHROPIC_VERSION = '2023-06-01'
 export const ANTHROPIC_DEFAULT_MAX_TOKENS = 4096
+
+/**
+ * Map Anthropic's `stop_reason` onto the normalized `StopReason`. `end_turn` and
+ * `stop_sequence` are both clean stops; unrecognized/missing values become `other`.
+ */
+export function mapAnthropicStopReason(reason: unknown): StopReason {
+  switch (reason) {
+    case 'end_turn':
+    case 'stop_sequence':
+      return 'stop'
+    case 'max_tokens':
+      return 'length'
+    case 'tool_use':
+      return 'tool_call'
+    default:
+      return 'other'
+  }
+}
 
 interface ResolvedAnthropicConfig {
   apiKey: string
@@ -95,9 +114,16 @@ async function* streamAnthropic(
     { signal },
   )
 
+  // `message_delta` carries the stop reason; `message_stop` ends the stream.
+  let stopReason: StopReason | undefined
+
   for await (const frame of frames) {
     if (signal.aborted) return
-    let parsed: { type?: string; delta?: { text?: unknown }; error?: { message?: unknown } }
+    let parsed: {
+      type?: string
+      delta?: { text?: unknown; stop_reason?: unknown }
+      error?: { message?: unknown }
+    }
     try {
       parsed = JSON.parse(frame) as typeof parsed
     } catch {
@@ -109,8 +135,14 @@ async function* streamAnthropic(
       if (typeof text === 'string' && text.length > 0) yield { text }
       continue
     }
+    if (parsed?.type === 'message_delta') {
+      if (typeof parsed.delta?.stop_reason === 'string') {
+        stopReason = mapAnthropicStopReason(parsed.delta.stop_reason)
+      }
+      continue
+    }
     if (parsed?.type === 'message_stop') {
-      yield { text: '', done: true }
+      yield { text: '', done: true, stopReason: stopReason ?? 'other' }
       return
     }
     if (parsed?.type === 'error') {
