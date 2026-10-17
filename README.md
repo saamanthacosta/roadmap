@@ -220,21 +220,25 @@ Defined in `.env` (gitignored); documented in `.env.example`.
     ├── main.tsx            # React root
     ├── index.css           # Styles
     ├── components/
-    │   └── App.tsx         # Chat UI — message list, composer, send handler
+    │   ├── App.tsx          # Chat UI — message list, composer, send handler
+    │   └── SettingsPanel.tsx # Provider / key / model / base-URL panel (ROADMAP-12)
     └── lib/
-        └── llm/            # Provider-agnostic adapter layer (ROADMAP-14)
-            ├── types.ts             # ChatRequest, StreamDelta, ProviderConfig, ProviderError, LLMProvider
-            ├── registry.ts          # id → adapter map + getProvider()
-            ├── openai.ts            # OpenAI adapter
-            ├── anthropic.ts         # Anthropic adapter
-            ├── openai-compatible.ts # Groq / OpenRouter / Together / Ollama / LM Studio
-            ├── sse.ts               # SSE frame parser
-            ├── errors.ts            # HTTP/transport failures → typed ProviderError
-            ├── transport.ts         # fetch + AbortSignal passthrough + request timeout
-            └── *.test.ts            # Vitest conformance + unit tests
+        ├── llm/             # Provider-agnostic adapter layer (ROADMAP-14)
+        │   ├── types.ts             # ChatRequest, StreamDelta, ProviderConfig, ProviderError, LLMProvider
+        │   ├── registry.ts          # id → adapter map + getProvider()
+        │   ├── openai.ts            # OpenAI adapter
+        │   ├── anthropic.ts         # Anthropic adapter
+        │   ├── openai-compatible.ts # Groq / OpenRouter / Together / Ollama / LM Studio
+        │   ├── sse.ts               # SSE frame parser
+        │   ├── errors.ts            # HTTP/transport failures → typed ProviderError
+        │   ├── transport.ts         # fetch + AbortSignal passthrough + request timeout
+        │   └── *.test.ts            # Vitest conformance + unit tests
+        └── settings/        # Versioned localStorage settings (ROADMAP-12)
+            ├── llm-settings.ts      # load/save/clear + isConfigured, roadmap.llm.settings.v1
+            └── use-llm-settings.ts  # React binding for the store
 ```
 
-Planned (does not exist yet): settings panel, streaming composer, graph renderer.
+Planned (does not exist yet): streaming composer, graph renderer.
 
 ---
 
@@ -244,6 +248,7 @@ Planned (does not exist yet): settings panel, streaming composer, graph renderer
 
 - Vite + React 19 + TypeScript + Tailwind scaffolding
 - Chat UI: message list, text input, send button, local-state history
+- Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key/model/base-URL inputs driven by the registry, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
 - Plane MCP launcher and documented credentials

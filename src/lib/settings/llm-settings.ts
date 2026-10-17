@@ -1,0 +1,172 @@
+/**
+ * LLM settings store — the single place that reads/writes the user's provider
+ * choice, API key, base URL and model.
+ *
+ * Everything is derived from the provider registry (`listProviders()` /
+ * `getProvider()`): defaults, labels and the "does this provider need a key"
+ * rule all come from there, so adding a provider needs no change here. The
+ * whole settings object is persisted to one versioned `localStorage` key and is
+ * never logged, committed or sent anywhere except the chosen provider at call
+ * time (ROADMAP-6).
+ */
+import { getProvider, listProviders } from '../llm/registry'
+import type { LLMProvider } from '../llm/types'
+
+/** The one versioned key the settings panel owns. */
+export const LLM_SETTINGS_STORAGE_KEY = 'roadmap.llm.settings.v1'
+
+/** Schema version stored alongside the settings so old payloads can be discarded. */
+export const LLM_SETTINGS_VERSION = 1
+
+/** The typed settings object the UI edits and the store persists. */
+export interface LlmSettings {
+  /** Registry id of the chosen provider, e.g. `openai`. */
+  providerId: string
+  /** API key for the chosen provider. Empty for keyless endpoints. */
+  apiKey: string
+  /**
+   * Base URL override. Only the OpenAI-compatible provider exposes this in the
+   * UI; for the others it is kept at the registry default.
+   */
+  baseUrl: string
+  /** Model override; prefilled from the provider's `defaultModel`. */
+  model: string
+}
+
+/** Fall back to the first registered provider when an id is unknown. */
+function fallbackProvider(): LLMProvider {
+  const provider = listProviders()[0]
+  if (!provider) throw new Error('No LLM providers are registered')
+  return provider
+}
+
+/**
+ * Resolve a provider id, never throwing for an unknown/stale id: an id that is
+ * no longer registered falls back to a valid registry provider.
+ */
+export function resolveProvider(id: string): LLMProvider {
+  try {
+    return getProvider(id)
+  } catch {
+    return fallbackProvider()
+  }
+}
+
+/** Registry defaults for a provider, with no key set. */
+export function defaultSettingsFor(providerId: string): LlmSettings {
+  const provider = resolveProvider(providerId)
+  return {
+    providerId: provider.id,
+    apiKey: '',
+    baseUrl: provider.defaultBaseUrl,
+    model: provider.defaultModel,
+  }
+}
+
+/** Registry defaults for the default (first registered) provider. */
+export function defaultSettings(): LlmSettings {
+  return defaultSettingsFor(fallbackProvider().id)
+}
+
+/**
+ * True when the current provider can actually be called: keyless providers
+ * (OpenAI-compatible, e.g. Ollama/LM Studio) are always configured, while a
+ * key-required provider (OpenAI/Anthropic) needs a non-empty key.
+ */
+export function isConfigured(settings: LlmSettings): boolean {
+  const provider = resolveProvider(settings.providerId)
+  if (!provider.requiresApiKey) return true
+  return settings.apiKey.trim().length > 0
+}
+
+/** Return a copy of the settings with the key removed. */
+export function clearKey(settings: LlmSettings): LlmSettings {
+  return { ...settings, apiKey: '' }
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined
+}
+
+/**
+ * Coerce arbitrary parsed JSON into valid settings. Unparseable shapes, a
+ * missing/unknown version and an unknown provider id all fall back to registry
+ * defaults instead of throwing.
+ */
+function normalizeSettings(value: unknown): LlmSettings {
+  if (typeof value !== 'object' || value === null) return defaultSettings()
+  const record = value as Record<string, unknown>
+  if (record['version'] !== LLM_SETTINGS_VERSION) return defaultSettings()
+
+  const provider = resolveProvider(typeof record['providerId'] === 'string' ? record['providerId'] : '')
+  return {
+    providerId: provider.id,
+    apiKey: typeof record['apiKey'] === 'string' ? record['apiKey'].trim() : '',
+    baseUrl: nonEmptyString(record['baseUrl']) ?? provider.defaultBaseUrl,
+    model: nonEmptyString(record['model']) ?? provider.defaultModel,
+  }
+}
+
+/**
+ * Access `localStorage` defensively: it is absent under SSR/tests and can throw
+ * in private-mode sandboxes. When unavailable the panel still works in memory.
+ */
+function getStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Read the persisted settings, falling back to registry defaults for missing,
+ * corrupt, unknown-version or unknown-provider content. Never throws.
+ */
+export function loadSettings(): LlmSettings {
+  const storage = getStorage()
+  if (!storage) return defaultSettings()
+
+  let raw: string | null
+  try {
+    raw = storage.getItem(LLM_SETTINGS_STORAGE_KEY)
+  } catch {
+    return defaultSettings()
+  }
+  if (!raw) return defaultSettings()
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return defaultSettings()
+  }
+  return normalizeSettings(parsed)
+}
+
+/**
+ * Normalize and persist the settings to the versioned key, returning the value
+ * that was written (or would have been). Never logs the key.
+ */
+export function saveSettings(settings: LlmSettings): LlmSettings {
+  const normalized = normalizeSettings({
+    version: LLM_SETTINGS_VERSION,
+    providerId: settings.providerId,
+    apiKey: settings.apiKey,
+    baseUrl: settings.baseUrl,
+    model: settings.model,
+  })
+
+  const storage = getStorage()
+  if (storage) {
+    try {
+      storage.setItem(
+        LLM_SETTINGS_STORAGE_KEY,
+        JSON.stringify({ version: LLM_SETTINGS_VERSION, ...normalized }),
+      )
+    } catch {
+      // Storage may be full or blocked; the caller keeps the in-memory value.
+    }
+  }
+  return normalized
+}
