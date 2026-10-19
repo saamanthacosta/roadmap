@@ -2,20 +2,23 @@ import React, { useState } from 'react'
 import SettingsPanel from './SettingsPanel'
 import { resolveProvider } from '../lib/settings/llm-settings'
 import { useLlmSettings } from '../lib/settings/use-llm-settings'
+import { useChatStream } from '../lib/streaming/use-chat-stream'
 
 export default function App() {
   const [message, setMessage] = useState('')
-  const [messages, setMessages] = useState<string[]>([])
   const { settings, save, clearKey, isConfigured } = useLlmSettings()
+  const { messages, streaming, text, status, error, send, stop } = useChatStream(settings)
 
   const handleSend = () => {
     if (!message.trim()) return
-    setMessages([...messages, message])
+    send(message)
     setMessage('')
-    // TODO: Send to LLM and get roadmap response
   }
 
   const providerLabel = resolveProvider(settings.providerId).label
+  const canSend = isConfigured && !streaming
+  // Loading = the request is in flight but the first token has not arrived yet.
+  const loading = streaming && text === ''
 
   return (
     <div className="min-h-screen bg-gray-100 p-8">
@@ -24,10 +27,26 @@ export default function App() {
 
         <SettingsPanel settings={settings} onSave={save} onClearKey={clearKey} />
 
-        <div className="space-y-4 max-h-80 overflow-y-auto">
+        <div className="space-y-3 max-h-80 overflow-y-auto">
           {messages.map((msg, i) => (
-            <div key={i} className="p-4 bg-white rounded-lg shadow">
-              <p>{msg}</p>
+            <div
+              key={i}
+              data-testid="chat-message"
+              data-role={msg.role}
+              className={
+                msg.role === 'user'
+                  ? 'p-4 bg-blue-600 text-white rounded-lg shadow'
+                  : 'p-4 bg-white rounded-lg shadow'
+              }
+            >
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide opacity-70">
+                {msg.role === 'user' ? 'You' : providerLabel}
+              </p>
+              {msg.content ? (
+                <p className="whitespace-pre-wrap">{msg.content}</p>
+              ) : (
+                <p className="text-gray-400">Thinking…</p>
+              )}
             </div>
           ))}
         </div>
@@ -38,20 +57,52 @@ export default function App() {
               type="text"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="flex-1 border rounded-l-lg padding px-4"
+              className="flex-1 border rounded-lg padding px-4"
               placeholder="Ask about your study topic..."
             />
             <button
+              type="button"
+              data-testid="send-button"
               onClick={handleSend}
-              disabled={!isConfigured}
-              className="border rounded-r-lg padding bg-blue-600 text-white disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!canSend}
+              className="border rounded-lg padding bg-blue-600 text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               Send
             </button>
+            {streaming && (
+              <button
+                type="button"
+                data-testid="stop-button"
+                onClick={stop}
+                className="border rounded-lg padding bg-white text-gray-700"
+              >
+                Stop
+              </button>
+            )}
           </div>
           {!isConfigured && (
             <p className="mt-2 text-sm text-amber-700">
               Add your {providerLabel} API key in Settings to enable Send.
+            </p>
+          )}
+          {loading && (
+            <p data-testid="composer-status" className="mt-2 text-sm text-gray-500">
+              Waiting for {providerLabel}…
+            </p>
+          )}
+          {streaming && !loading && (
+            <p data-testid="composer-status" className="mt-2 text-sm text-gray-500">
+              Streaming…
+            </p>
+          )}
+          {status === 'stopped' && (
+            <p data-testid="composer-status" className="mt-2 text-sm text-gray-500">
+              Stopped — partial reply kept.
+            </p>
+          )}
+          {error && (
+            <p data-testid="composer-error" role="alert" className="mt-2 text-sm text-red-600">
+              {error}
             </p>
           )}
         </div>

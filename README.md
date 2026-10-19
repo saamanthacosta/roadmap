@@ -2,7 +2,7 @@
 
 A chat interface where you describe a study topic and an LLM returns a roadmap you can explore as an interactive graph.
 
-**Status: the chat skeleton and the provider-agnostic LLM adapter layer exist; the adapters are not yet wired into the UI.** See [Status & Roadmap](#status--roadmap) for exactly what works today.
+**Status: the chat UI streams real replies from OpenAI, Anthropic and any OpenAI-compatible endpoint.** The composer can send, stream token-by-token and abort; the roadmap graph renderer is still to come. See [Status & Roadmap](#status--roadmap) for exactly what works today.
 
 | | |
 |---|---|
@@ -109,8 +109,12 @@ Every response streams token-by-token over SSE parsed from a `ReadableStream`. T
         ▼
   index.html → src/main.tsx → src/components/App.tsx
         │
-        └── handleSend() ──▶ local state only
-                             // TODO: Send to LLM and get roadmap response
+        └── handleSend() ──▶ useChatStream() ──▶ createChatStream()
+                                  │                    │
+                          ChatMessage[] history   getProvider(id).stream()
+                                  │                    │
+                                  ▼                    ▼
+                          streamed reply        provider (SSE)
 ```
 
 ### Target
@@ -233,12 +237,16 @@ Defined in `.env` (gitignored); documented in `.env.example`.
         │   ├── errors.ts            # HTTP/transport failures → typed ProviderError
         │   ├── transport.ts         # fetch + AbortSignal passthrough + request timeout
         │   └── *.test.ts            # Vitest conformance + unit tests
-        └── settings/        # Versioned localStorage settings (ROADMAP-12)
-            ├── llm-settings.ts      # load/save/clear + isConfigured, roadmap.llm.settings.v1
-            └── use-llm-settings.ts  # React binding for the store
+        ├── settings/        # Versioned localStorage settings (ROADMAP-12)
+        │   ├── llm-settings.ts      # load/save/clear + isConfigured, roadmap.llm.settings.v1
+        │   └── use-llm-settings.ts  # React binding for the store
+        └── streaming/       # Token-by-token stream engine + React binding (ROADMAP-13/6)
+            ├── chat-stream.ts       # createChatStream: coalesced, abortable, error-mapped
+            ├── chat-stream.test.ts  # Vitest coverage for the engine
+            └── use-chat-stream.ts   # useChatStream: settings → config → streamed messages
 ```
 
-Planned (does not exist yet): streaming composer, graph renderer.
+Planned (does not exist yet): roadmap graph renderer.
 
 ---
 
@@ -247,7 +255,8 @@ Planned (does not exist yet): streaming composer, graph renderer.
 ### Implemented
 
 - Vite + React 19 + TypeScript + Tailwind scaffolding
-- Chat UI: message list, text input, send button, local-state history
+- Chat UI: message list, text input, send button, streamed `ChatMessage[]` history with role labels
+- Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, errors show in plain language, and idle/loading/streaming/stopped/error/no-key states are distinct
 - Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key/model/base-URL inputs driven by the registry, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
