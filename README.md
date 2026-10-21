@@ -208,10 +208,10 @@ Defined in `.env` (gitignored); documented in `.env.example`.
 
 ```
 .
-├── index.html              # Entry HTML (loads Tailwind CDN + /src/main.tsx)
+├── index.html              # Entry HTML (loads /src/main.tsx)
 ├── package.json
 ├── pnpm-lock.yaml
-├── postcss.config.ts
+├── postcss.config.js       # Tailwind + Autoprefixer, loaded by Vite
 ├── tailwind.config.ts
 ├── tsconfig.json           # TypeScript config (React 19 + Vite)
 ├── vite.config.ts
@@ -222,7 +222,7 @@ Defined in `.env` (gitignored); documented in `.env.example`.
 │   └── plane-mcp.sh        # Plane MCP server launcher
 └── src/
     ├── main.tsx            # React root
-    ├── index.css           # Styles
+    ├── index.css           # Tailwind entry, imported by main.tsx
     ├── components/
     │   ├── App.tsx          # Chat UI — message list, composer, send handler
     │   └── SettingsPanel.tsx # Provider / key / model / base-URL panel (ROADMAP-12)
@@ -293,6 +293,3 @@ Ordering mirrors the `ROADMAP` project in Plane; each task carries its own phase
 
 When that happens, the Lambda must proxy SSE rather than buffer, so streaming survives the hop.
 
-### Known gap
-
-`ROADMAP-1` still lists *"Workspace integration in `personal.code-workspace`"* — no `.code-workspace` file exists in this repo. Either add it or drop the bullet from the task.
