@@ -9,10 +9,14 @@
  * is a config change with no rebuild.
  *
  * The engine (`createChatStream`) stays UI-agnostic; this file is the only
- * place that couples it to React state.
+ * place that couples it to React state. A completed reply is also resolved
+ * against the roadmap contract (see `src/lib/roadmap/`), so the view can show a
+ * parsed roadmap without parsing text itself.
  */
 import { useCallback, useRef, useState } from 'react'
 import type { ChatMessage, ProviderConfig, StopReason } from '../llm/types'
+import { parseRoadmap } from '../roadmap/parse-roadmap'
+import type { Roadmap } from '../roadmap/types'
 import type { LlmSettings } from '../settings/llm-settings'
 import {
   createChatStream,
@@ -20,6 +24,14 @@ import {
   type ChatStreamState,
   type ChatStreamStatus,
 } from './chat-stream'
+
+export interface UseChatStreamOptions {
+  /**
+   * Prepended as a `system` message to every request. It is deliberately not
+   * added to `messages`, so the conversation UI never shows it.
+   */
+  systemPrompt?: string
+}
 
 export interface UseChatStream {
   /**
@@ -38,6 +50,13 @@ export interface UseChatStream {
   error?: string
   /** Normalized stop reason once the provider reported one. */
   stopReason?: StopReason
+  /**
+   * Validated roadmap from the most recent completed (`done`) reply. Cleared on
+   * the next `send`; absent when the reply was stopped, errored or was not JSON.
+   */
+  roadmap?: Roadmap
+  /** Why the last completed reply could not be parsed as a roadmap. */
+  roadmapError?: string
   /** Append a user turn and stream the reply. Blank input is ignored. */
   send: (text: string) => void
   /** Abort the in-flight stream, keeping the partial reply marked `stopped`. */
@@ -82,17 +101,59 @@ export function applyStreamUpdate(
 }
 
 /**
+ * Assemble the request messages for one turn.
+ *
+ * The system prompt goes first and only into the request; the caller's visible
+ * history is returned untouched when no prompt is configured. A fresh array is
+ * returned whenever the prompt is added so the visible state cannot be mutated.
+ */
+export function buildRequestMessages(
+  messages: ChatMessage[],
+  systemPrompt?: string,
+): ChatMessage[] {
+  if (!systemPrompt || systemPrompt.trim().length === 0) return messages
+  return [{ role: 'system', content: systemPrompt }, ...messages]
+}
+
+export interface RoadmapFinalization {
+  roadmap?: Roadmap
+  roadmapError?: string
+}
+
+/**
+ * Resolve the roadmap contract for a settled stream.
+ *
+ * Only `done` replies are parsed: a `stopped` partial or an `error` is not a
+ * roadmap, and reporting a parse failure for either would be misleading. The
+ * raw reply always stays in `messages` regardless of the outcome.
+ */
+export function finalizeRoadmap(
+  state: Pick<ChatStreamState, 'status' | 'text'>,
+): RoadmapFinalization {
+  if (state.status !== 'done') return {}
+
+  const result = parseRoadmap(state.text)
+  return result.ok ? { roadmap: result.roadmap } : { roadmapError: result.message }
+}
+
+/**
  * Own a chat conversation backed by the streaming engine.
  *
  * `settings` is read on every `send`, so a provider saved mid-conversation is
  * used by the next turn with no rebuild; existing messages are kept.
  */
-export function useChatStream(settings: LlmSettings): UseChatStream {
+export function useChatStream(
+  settings: LlmSettings,
+  options: UseChatStreamOptions = {},
+): UseChatStream {
+  const { systemPrompt } = options
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [status, setStatus] = useState<ChatStreamStatus>('idle')
   const [text, setText] = useState('')
   const [error, setError] = useState<string | undefined>(undefined)
   const [stopReason, setStopReason] = useState<StopReason | undefined>(undefined)
+  const [roadmap, setRoadmap] = useState<Roadmap | undefined>(undefined)
+  const [roadmapError, setRoadmapError] = useState<string | undefined>(undefined)
 
   // The active stream, so `stop()` can abort it, plus a synchronous in-flight
   // guard so a double submit cannot start two streams before React re-renders.
@@ -112,12 +173,14 @@ export function useChatStream(settings: LlmSettings): UseChatStream {
       setText('')
       setError(undefined)
       setStopReason(undefined)
+      setRoadmap(undefined)
+      setRoadmapError(undefined)
       setStatus('streaming')
 
       const stream = createChatStream({
         providerId: settings.providerId,
         config: toProviderConfig(settings),
-        request: { messages: history },
+        request: { messages: buildRequestMessages(history, systemPrompt) },
         onUpdate: (state: ChatStreamState) => {
           setText(state.text)
           setStatus(state.status)
@@ -137,12 +200,17 @@ export function useChatStream(settings: LlmSettings): UseChatStream {
         setStatus(final.status)
         setError(final.error)
         setStopReason(final.stopReason)
+        // Resolve the contract once the stream has settled. `done` is the only
+        // terminal that can yield a roadmap; stopped/error clear both fields.
+        const finalization = finalizeRoadmap(final)
+        setRoadmap(finalization.roadmap)
+        setRoadmapError(finalization.roadmapError)
         // The terminal `onUpdate` already folded `final` in; re-applying is
         // idempotent and covers a stream that settled without emitting.
         setMessages((prev) => applyStreamUpdate(prev, final))
       })
     },
-    [messages, settings],
+    [messages, settings, systemPrompt],
   )
 
   const stop = useCallback(() => {
@@ -156,6 +224,8 @@ export function useChatStream(settings: LlmSettings): UseChatStream {
     text,
     error,
     stopReason,
+    roadmap,
+    roadmapError,
     send,
     stop,
   }

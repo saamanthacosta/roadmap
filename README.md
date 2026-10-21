@@ -2,7 +2,7 @@
 
 A chat interface where you describe a study topic and an LLM returns a roadmap you can explore as an interactive graph.
 
-**Status: the chat UI streams real replies from OpenAI, Anthropic and any OpenAI-compatible endpoint.** The composer can send, stream token-by-token and abort; the roadmap graph renderer is still to come. See [Status & Roadmap](#status--roadmap) for exactly what works today.
+**Status: the chat UI streams real replies from OpenAI, Anthropic and any OpenAI-compatible endpoint, and validates each completed reply against the roadmap JSON contract.** The composer can send, stream token-by-token and abort, and tells you whether the reply parsed as a roadmap; the roadmap graph renderer is still to come. See [Status & Roadmap](#status--roadmap) for exactly what works today.
 
 | | |
 |---|---|
@@ -91,6 +91,53 @@ Every response streams token-by-token over SSE parsed from a `ReadableStream`. T
 
 **No WebSocket, and no blocking whole-response fetch.** The original full design used WebSockets; they were dropped for cost (below), and SSE gets the same perceived speed without them.
 
+### Roadmap contract
+
+A completed reply is resolved once, when the stream settles `done`, against a typed schema. The contract lives in `src/lib/roadmap/`; the prompt and the validator share it, so the UI and the model cannot drift apart.
+
+```ts
+Roadmap {
+  title: string
+  topic: string
+  summary?: string
+  nodes: RoadmapNode[]              // non-empty
+
+  // RoadmapNode
+  id: string                        // unique, kebab-case
+  title: string
+  summary: string
+  duration: string                  // free text: "2 hours", "1 week"
+  difficulty: 'beginner' | 'intermediate' | 'advanced'
+  resources: { title: string; url?: string }[]
+  prerequisites: string[]           // ids of nodes that must come first; may be empty
+}
+```
+
+There is no separate edge list. A prerequisite points at the node that must come first, and `roadmapEdges(roadmap)` maps each `prerequisites` entry to `{ from: prerequisiteId, to: nodeId }`, so edges can never fall out of sync with the nodes.
+
+**Prompt** (`src/lib/roadmap/prompt.ts`) — `ROADMAP_SYSTEM_PROMPT` is sent as the first `system` message on every request and is never added to the visible conversation. It asks for JSON only (no prose, no fences), 5–12 ordered nodes, unique kebab-case ids, prerequisites that exist in the same roadmap, an acyclic graph, and the difficulty enum.
+
+**Tolerant extraction** (`extractJsonCandidate`) — a bare object, a ```` ```json ```` fenced block and an object wrapped in prose all parse to the same result. Fences are stripped, then the first balanced structure wins; braces inside strings are ignored. Top-level arrays and scalars are handed to the validator rather than silently accepted as their first element.
+
+**Validation** (`parseRoadmap`) — hand-rolled, no runtime dependency, and it never throws:
+
+| Outcome | `reason` | UI behaviour |
+|---|---|---|
+| Valid contract | — (`ok: true`) | `roadmap` is exposed; composer shows `Roadmap parsed: N steps` |
+| Prose / refusal | `no-json` | raw reply stays visible; composer shows the fallback notice |
+| Malformed JSON | `invalid-json` | same, with the parser position in `message` |
+| Wrong shape or broken graph | `schema` | same; `errors[]` lists every offending field/id |
+
+The parse result is discriminated on `ok`:
+
+```ts
+type RoadmapParseResult =
+  | { ok: true; roadmap: Roadmap }
+  | { ok: false; reason: 'no-json' | 'invalid-json' | 'schema'; message: string; errors?: string[] }
+```
+
+`useChatStream(settings, { systemPrompt })` exposes `roadmap` and `roadmapError`. Both are cleared on each `send`; only a `done` terminal is parsed, so a `stopped` partial or an `error` produces neither. Invalid or absent JSON never hides the assistant text and never triggers a retry or a second LLM call. Rendering the graph is ROADMAP-3 — the current build only reports the parse outcome.
+
 ### Security notes — read before pasting a real key
 
 - A browser-held key is visible to anything running on the page. This is acceptable for a single-user local tool; it would **not** be acceptable for a shared deployment.
@@ -115,6 +162,9 @@ Every response streams token-by-token over SSE parsed from a `ReadableStream`. T
                                   │                    │
                                   ▼                    ▼
                           streamed reply        provider (SSE)
+                                  │
+                                  ▼ on `done`
+                          parseRoadmap() ──▶ { roadmap } | { roadmapError }
 ```
 
 ### Target
@@ -124,7 +174,7 @@ Every response streams token-by-token over SSE parsed from a `ReadableStream`. T
         │  HTTP POST
         ▼
   API Gateway ──▶ Lambda (60s timeout)
-                     │  structured JSON (nodes + edges)
+                     │  structured JSON (nodes; edges derived)
                      ▼
                    LLM
                      │
@@ -194,7 +244,7 @@ Defined in `.env` (gitignored); documented in `.env.example`.
 | `pnpm build` | `vite build` | Bundle for production into `dist/` (`pnpm typecheck` verifies types) |
 | `pnpm preview` | `vite preview` | Serve the production build locally for verification |
 | `pnpm typecheck` | `tsc --noEmit` | Type-check every `.ts`/`.tsx` file without emitting |
-| `pnpm test` | `vitest run` | Run the LLM adapter unit + conformance tests (mocked network, no keys) |
+| `pnpm test` | `vitest run` | Run the adapter, streaming and roadmap contract tests (mocked network, no keys) |
 
 ### Verifying the adapters
 
@@ -237,13 +287,19 @@ Defined in `.env` (gitignored); documented in `.env.example`.
         │   ├── errors.ts            # HTTP/transport failures → typed ProviderError
         │   ├── transport.ts         # fetch + AbortSignal passthrough + request timeout
         │   └── *.test.ts            # Vitest conformance + unit tests
+        ├── roadmap/         # Structured-output contract (ROADMAP-2)
+        │   ├── types.ts             # Roadmap, RoadmapNode, RoadmapParseResult, roadmapEdges()
+        │   ├── parse-roadmap.ts     # Tolerant extraction + hand-rolled validator
+        │   ├── parse-roadmap.test.ts # Vitest coverage for every contract case
+        │   └── prompt.ts            # ROADMAP_SYSTEM_PROMPT (schema + JSON-only rules)
         ├── settings/        # Versioned localStorage settings (ROADMAP-12)
         │   ├── llm-settings.ts      # load/save/clear + isConfigured, roadmap.llm.settings.v1
         │   └── use-llm-settings.ts  # React binding for the store
         └── streaming/       # Token-by-token stream engine + React binding (ROADMAP-13/6)
             ├── chat-stream.ts       # createChatStream: coalesced, abortable, error-mapped
             ├── chat-stream.test.ts  # Vitest coverage for the engine
-            └── use-chat-stream.ts   # useChatStream: settings → config → streamed messages
+            ├── use-chat-stream.ts   # useChatStream: settings → config → streamed messages → roadmap
+            └── use-chat-stream.test.ts # Vitest coverage for request assembly + roadmap finalization
 ```
 
 Planned (does not exist yet): roadmap graph renderer.
@@ -257,6 +313,7 @@ Planned (does not exist yet): roadmap graph renderer.
 - Vite + React 19 + TypeScript + Tailwind scaffolding
 - Chat UI: message list, text input, send button, streamed `ChatMessage[]` history with role labels
 - Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, errors show in plain language, and idle/loading/streaming/stopped/error/no-key states are distinct
+- Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `ROADMAP_SYSTEM_PROMPT`; `useChatStream` injects the prompt as a request-only `system` message and exposes `roadmap` / `roadmapError`, and the composer reports the parse outcome without rendering a graph
 - Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key/model/base-URL inputs driven by the registry, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)

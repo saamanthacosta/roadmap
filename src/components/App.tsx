@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import SettingsPanel from './SettingsPanel'
+import { ROADMAP_SYSTEM_PROMPT } from '../lib/roadmap/prompt'
 import { resolveProvider } from '../lib/settings/llm-settings'
 import { useLlmSettings } from '../lib/settings/use-llm-settings'
 import { useChatStream } from '../lib/streaming/use-chat-stream'
@@ -7,7 +8,8 @@ import { useChatStream } from '../lib/streaming/use-chat-stream'
 export default function App() {
   const [message, setMessage] = useState('')
   const { settings, save, clearKey, isConfigured } = useLlmSettings()
-  const { messages, streaming, text, status, error, send, stop } = useChatStream(settings)
+  const { messages, streaming, text, status, error, roadmap, roadmapError, send, stop } =
+    useChatStream(settings, { systemPrompt: ROADMAP_SYSTEM_PROMPT })
 
   const handleSend = () => {
     if (!message.trim()) return
@@ -98,6 +100,21 @@ export default function App() {
           {status === 'stopped' && (
             <p data-testid="composer-status" className="mt-2 text-sm text-gray-500">
               Stopped — partial reply kept.
+            </p>
+          )}
+          {roadmap && (
+            <p data-testid="roadmap-status" className="mt-2 text-sm text-emerald-700">
+              Roadmap parsed: {roadmap.nodes.length}{' '}
+              {roadmap.nodes.length === 1 ? 'step' : 'steps'}
+            </p>
+          )}
+          {roadmapError && (
+            <p
+              data-testid="roadmap-status"
+              title={roadmapError}
+              className="mt-2 text-sm text-amber-700"
+            >
+              Reply isn&apos;t a valid roadmap — showing as text.
             </p>
           )}
           {error && (
