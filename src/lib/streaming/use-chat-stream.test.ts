@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage } from '../llm/types'
 import {
+  applyRoadmapFinalization,
   applyStreamUpdate,
   buildRequestMessages,
   finalizeRoadmap,
   toProviderConfig,
+  type RoadmapChatMessage,
 } from './use-chat-stream'
 
 const assistant = (content: string): ChatMessage => ({ role: 'assistant', content })
@@ -63,6 +65,51 @@ describe('buildRequestMessages', () => {
       'assistant',
       'user',
     ])
+  })
+
+  it('strips UI-only roadmap fields from every message', () => {
+    const withRoadmaps: RoadmapChatMessage[] = [
+      user('first'),
+      {
+        role: 'assistant',
+        content: ROADMAP_JSON,
+        roadmap: { title: 'Learn TypeScript', topic: 'TypeScript', nodes: [] },
+      },
+      user('second'),
+      { role: 'assistant', content: 'prose', roadmapError: 'not a roadmap' },
+    ]
+
+    const request = buildRequestMessages(withRoadmaps, 'SYSTEM')
+
+    expect(request).toEqual([
+      { role: 'system', content: 'SYSTEM' },
+      { role: 'user', content: 'first' },
+      { role: 'assistant', content: ROADMAP_JSON },
+      { role: 'user', content: 'second' },
+      { role: 'assistant', content: 'prose' },
+    ])
+    for (const message of request) {
+      expect(Object.keys(message).sort()).toEqual(['content', 'role'])
+    }
+  })
+
+  it('strips UI fields even when no system prompt is configured', () => {
+    const withRoadmap: RoadmapChatMessage[] = [
+      user('hi'),
+      {
+        role: 'assistant',
+        content: ROADMAP_JSON,
+        roadmap: { title: 'Learn TypeScript', topic: 'TypeScript', nodes: [] },
+      },
+    ]
+
+    const request = buildRequestMessages(withRoadmap)
+
+    expect(request).toEqual([
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: ROADMAP_JSON },
+    ])
+    expect('roadmap' in request[1]).toBe(false)
   })
 })
 
@@ -130,6 +177,97 @@ describe('finalizeRoadmap', () => {
       expect(finalizeRoadmap({ status, text: ROADMAP_JSON })).toEqual({})
     },
   )
+})
+
+describe('applyRoadmapFinalization — per-turn roadmaps', () => {
+  const settled = (messages: RoadmapChatMessage[], state: { status: 'done'; text: string }) =>
+    applyRoadmapFinalization(messages, state)
+
+  it('attaches a valid roadmap to the assistant turn that produced it', () => {
+    const history: RoadmapChatMessage[] = [user('plan me'), assistant(ROADMAP_JSON)]
+
+    const next = settled(history, { status: 'done', text: ROADMAP_JSON })
+
+    expect(next[1].roadmap?.title).toBe('Learn TypeScript')
+    expect(next[1].roadmapError).toBeUndefined()
+    expect(next[0]).toBe(history[0])
+  })
+
+  it.each([
+    ['prose', 'Sorry, I cannot help with that.'],
+    ['malformed JSON', '{"title":"x",}'],
+    [
+      'schema violation',
+      JSON.stringify({ title: 'x', topic: 'y', nodes: [] }),
+    ],
+  ])('attaches only roadmapError for %s', (_label, text) => {
+    const history: RoadmapChatMessage[] = [user('plan me'), assistant(text)]
+
+    const next = settled(history, { status: 'done', text })
+
+    expect(next[1].roadmap).toBeUndefined()
+    expect(next[1].roadmapError).toBeTruthy()
+  })
+
+  it.each(['stopped', 'error', 'streaming', 'idle'] as const)(
+    'attaches neither field on %s',
+    (status) => {
+      const history: RoadmapChatMessage[] = [user('plan me'), assistant(ROADMAP_JSON)]
+
+      const next = applyRoadmapFinalization(history, { status, text: ROADMAP_JSON })
+
+      expect(next[1].roadmap).toBeUndefined()
+      expect(next[1].roadmapError).toBeUndefined()
+    },
+  )
+
+  it('keeps an earlier graph after a follow-up turn settles', () => {
+    // Turn 1: a valid roadmap.
+    let messages: RoadmapChatMessage[] = [user('plan me'), assistant(ROADMAP_JSON)]
+    messages = settled(messages, { status: 'done', text: ROADMAP_JSON })
+
+    // Turn 2: a prose reply streams in and settles.
+    messages = [...messages, user('thanks'), assistant('')]
+    messages = applyStreamUpdate(messages, { status: 'streaming', text: 'You are welcome' })
+    messages = applyStreamUpdate(messages, { status: 'done', text: 'You are welcome' })
+    messages = settled(messages, { status: 'done', text: 'You are welcome' })
+
+    expect(messages).toHaveLength(4)
+    expect(messages[1].roadmap?.title).toBe('Learn TypeScript')
+    expect(messages[3].content).toBe('You are welcome')
+    expect(messages[3].roadmap).toBeUndefined()
+    expect(messages[3].roadmapError).toBeTruthy()
+  })
+
+  it('gives each of two valid turns its own roadmap', () => {
+    const secondJson = ROADMAP_JSON.replace('Learn TypeScript', 'Learn CSS')
+    let messages: RoadmapChatMessage[] = [user('one'), assistant(ROADMAP_JSON)]
+    messages = settled(messages, { status: 'done', text: ROADMAP_JSON })
+    messages = [...messages, user('two'), assistant(secondJson)]
+    messages = settled(messages, { status: 'done', text: secondJson })
+
+    expect(messages[1].roadmap?.title).toBe('Learn TypeScript')
+    expect(messages[3].roadmap?.title).toBe('Learn CSS')
+  })
+
+  it('returns the same reference when there is nothing to finalize', () => {
+    const history: RoadmapChatMessage[] = [user('hi')]
+    expect(applyRoadmapFinalization(history, { status: 'done', text: ROADMAP_JSON })).toBe(history)
+
+    const already: RoadmapChatMessage[] = [{ role: 'assistant', content: 'text' }]
+    expect(applyRoadmapFinalization(already, { status: 'stopped', text: 'text' })).toBe(already)
+  })
+
+  it('clears a stale result when a turn settles without one', () => {
+    const stale: RoadmapChatMessage[] = [
+      { role: 'assistant', content: 'text', roadmapError: 'nope' },
+    ]
+
+    const next = applyRoadmapFinalization(stale, { status: 'stopped', text: 'text' })
+
+    expect(next[0].roadmapError).toBeUndefined()
+    expect(next[0].roadmap).toBeUndefined()
+  })
 })
 
 describe('applyStreamUpdate — token-by-token rendering', () => {

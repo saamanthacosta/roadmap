@@ -11,7 +11,8 @@
  * The engine (`createChatStream`) stays UI-agnostic; this file is the only
  * place that couples it to React state. A completed reply is also resolved
  * against the roadmap contract (see `src/lib/roadmap/`), so the view can show a
- * parsed roadmap without parsing text itself.
+ * parsed roadmap without parsing text itself. The result is attached to the
+ * assistant turn that produced it, so every turn keeps its own roadmap.
  */
 import { useCallback, useRef, useState } from 'react'
 import type { ChatMessage, ProviderConfig, StopReason } from '../llm/types'
@@ -33,13 +34,28 @@ export interface UseChatStreamOptions {
   systemPrompt?: string
 }
 
+/**
+ * A visible chat turn plus the roadmap resolved from it.
+ *
+ * `roadmap` and `roadmapError` are UI-only: they live on the assistant turn
+ * that produced them so earlier graphs survive later turns. `buildRequestMessages`
+ * strips them before a provider call.
+ */
+export interface RoadmapChatMessage extends ChatMessage {
+  /** Validated roadmap parsed from this turn's text (only on `done`). */
+  roadmap?: Roadmap
+  /** Why this turn's text could not be parsed as a roadmap. */
+  roadmapError?: string
+}
+
 export interface UseChatStream {
   /**
    * Full conversation: prior user/assistant turns plus the in-flight assistant
    * turn. While a response streams, the last message is the assistant reply and
-   * its `content` grows token-by-token.
+   * its `content` grows token-by-token. Each settled assistant turn carries its
+   * own `roadmap` / `roadmapError`.
    */
-  messages: ChatMessage[]
+  messages: RoadmapChatMessage[]
   /** Engine status: `idle` · `streaming` · `stopped` · `done` · `error`. */
   status: ChatStreamStatus
   /** True while a response is in flight — the composer disables Send. */
@@ -50,13 +66,6 @@ export interface UseChatStream {
   error?: string
   /** Normalized stop reason once the provider reported one. */
   stopReason?: StopReason
-  /**
-   * Validated roadmap from the most recent completed (`done`) reply. Cleared on
-   * the next `send`; absent when the reply was stopped, errored or was not JSON.
-   */
-  roadmap?: Roadmap
-  /** Why the last completed reply could not be parsed as a roadmap. */
-  roadmapError?: string
   /** Append a user turn and stream the reply. Blank input is ignored. */
   send: (text: string) => void
   /** Abort the in-flight stream, keeping the partial reply marked `stopped`. */
@@ -83,9 +92,9 @@ export function toProviderConfig(settings: LlmSettings): ProviderConfig {
  * React can skip the re-render.
  */
 export function applyStreamUpdate(
-  messages: ChatMessage[],
+  messages: RoadmapChatMessage[],
   state: Pick<ChatStreamState, 'status' | 'text'>,
-): ChatMessage[] {
+): RoadmapChatMessage[] {
   const last = messages[messages.length - 1]
   if (!last || last.role !== 'assistant') return messages
 
@@ -103,16 +112,26 @@ export function applyStreamUpdate(
 /**
  * Assemble the request messages for one turn.
  *
- * The system prompt goes first and only into the request; the caller's visible
- * history is returned untouched when no prompt is configured. A fresh array is
- * returned whenever the prompt is added so the visible state cannot be mutated.
+ * The visible history is mapped down to `{ role, content }` so UI-only fields
+ * (`roadmap`, `roadmapError`) never reach a provider. The system prompt goes
+ * first and only into the request. When there is no prompt and nothing to
+ * strip, the history is returned untouched so React state cannot be mutated.
  */
 export function buildRequestMessages(
-  messages: ChatMessage[],
+  messages: RoadmapChatMessage[],
   systemPrompt?: string,
 ): ChatMessage[] {
-  if (!systemPrompt || systemPrompt.trim().length === 0) return messages
-  return [{ role: 'system', content: systemPrompt }, ...messages]
+  const hasUiFields = messages.some(
+    (message) => 'roadmap' in message || 'roadmapError' in message,
+  )
+  const prompt = systemPrompt?.trim() ? systemPrompt : undefined
+
+  if (!prompt && !hasUiFields) return messages
+
+  const history: ChatMessage[] = hasUiFields
+    ? messages.map(({ role, content }) => ({ role, content }))
+    : messages
+  return prompt ? [{ role: 'system', content: prompt }, ...history] : history
 }
 
 export interface RoadmapFinalization {
@@ -137,6 +156,38 @@ export function finalizeRoadmap(
 }
 
 /**
+ * Attach a settled stream's roadmap result to the assistant turn it produced.
+ *
+ * The finalization lives on the message instead of on the hook, so a follow-up
+ * `send` cannot erase an earlier graph. Turns that are not the trailing
+ * assistant turn are never touched, and an unchanged result keeps the same
+ * array reference so React can skip a render.
+ */
+export function applyRoadmapFinalization(
+  messages: RoadmapChatMessage[],
+  state: Pick<ChatStreamState, 'status' | 'text'>,
+): RoadmapChatMessage[] {
+  const last = messages[messages.length - 1]
+  if (!last || last.role !== 'assistant') return messages
+
+  const finalization = finalizeRoadmap(state)
+  if (
+    last.roadmap === finalization.roadmap &&
+    last.roadmapError === finalization.roadmapError
+  ) {
+    return messages
+  }
+
+  const next = messages.slice()
+  next[next.length - 1] = {
+    role: 'assistant',
+    content: last.content,
+    ...finalization,
+  }
+  return next
+}
+
+/**
  * Own a chat conversation backed by the streaming engine.
  *
  * `settings` is read on every `send`, so a provider saved mid-conversation is
@@ -147,13 +198,11 @@ export function useChatStream(
   options: UseChatStreamOptions = {},
 ): UseChatStream {
   const { systemPrompt } = options
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messages, setMessages] = useState<RoadmapChatMessage[]>([])
   const [status, setStatus] = useState<ChatStreamStatus>('idle')
   const [text, setText] = useState('')
   const [error, setError] = useState<string | undefined>(undefined)
   const [stopReason, setStopReason] = useState<StopReason | undefined>(undefined)
-  const [roadmap, setRoadmap] = useState<Roadmap | undefined>(undefined)
-  const [roadmapError, setRoadmapError] = useState<string | undefined>(undefined)
 
   // The active stream, so `stop()` can abort it, plus a synchronous in-flight
   // guard so a double submit cannot start two streams before React re-renders.
@@ -166,15 +215,13 @@ export function useChatStream(
       if (!content || busyRef.current) return
       busyRef.current = true
 
-      const history: ChatMessage[] = [...messages, { role: 'user', content }]
+      const history: RoadmapChatMessage[] = [...messages, { role: 'user', content }]
       // Reserve the assistant turn so the reply card renders as soon as the
       // request starts (empty text = loading) and fills in token-by-token.
       setMessages([...history, { role: 'assistant', content: '' }])
       setText('')
       setError(undefined)
       setStopReason(undefined)
-      setRoadmap(undefined)
-      setRoadmapError(undefined)
       setStatus('streaming')
 
       const stream = createChatStream({
@@ -200,14 +247,11 @@ export function useChatStream(
         setStatus(final.status)
         setError(final.error)
         setStopReason(final.stopReason)
-        // Resolve the contract once the stream has settled. `done` is the only
-        // terminal that can yield a roadmap; stopped/error clear both fields.
-        const finalization = finalizeRoadmap(final)
-        setRoadmap(finalization.roadmap)
-        setRoadmapError(finalization.roadmapError)
-        // The terminal `onUpdate` already folded `final` in; re-applying is
-        // idempotent and covers a stream that settled without emitting.
-        setMessages((prev) => applyStreamUpdate(prev, final))
+        // Fold the settled text and its roadmap onto the assistant turn that
+        // produced them. Prior turns keep their own graph.
+        setMessages((prev) =>
+          applyRoadmapFinalization(applyStreamUpdate(prev, final), final),
+        )
       })
     },
     [messages, settings, systemPrompt],
@@ -224,8 +268,6 @@ export function useChatStream(
     text,
     error,
     stopReason,
-    roadmap,
-    roadmapError,
     send,
     stop,
   }

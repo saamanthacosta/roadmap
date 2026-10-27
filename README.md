@@ -2,7 +2,7 @@
 
 A chat interface where you describe a study topic and an LLM returns a roadmap you can explore as an interactive graph.
 
-**Status: the chat UI streams real replies from OpenAI, Anthropic and any OpenAI-compatible endpoint, and validates each completed reply against the roadmap JSON contract.** The composer can send, stream token-by-token and abort, and tells you whether the reply parsed as a roadmap; the roadmap graph renderer is still to come. See [Status & Roadmap](#status--roadmap) for exactly what works today.
+**Status: the chat UI streams real replies from OpenAI, Anthropic and any OpenAI-compatible endpoint, validates each completed reply against the roadmap JSON contract, and renders valid replies as an interactive graph with clickable study cards.** The composer can send, stream token-by-token and abort; a reply that does not validate stays readable as text with a plain-language fallback notice. See [Status & Roadmap](#status--roadmap) for exactly what works today.
 
 | | |
 |---|---|
@@ -136,7 +136,18 @@ type RoadmapParseResult =
   | { ok: false; reason: 'no-json' | 'invalid-json' | 'schema'; message: string; errors?: string[] }
 ```
 
-`useChatStream(settings, { systemPrompt })` exposes `roadmap` and `roadmapError`. Both are cleared on each `send`; only a `done` terminal is parsed, so a `stopped` partial or an `error` produces neither. Invalid or absent JSON never hides the assistant text and never triggers a retry or a second LLM call. Rendering the graph is ROADMAP-3 — the current build only reports the parse outcome.
+`useChatStream(settings, { systemPrompt })` returns `RoadmapChatMessage[]`: each settled assistant turn carries its own `roadmap` or `roadmapError`, so a follow-up `send` never erases an earlier graph. Only a `done` terminal is parsed, so a `stopped` partial or an `error` produces neither. `buildRequestMessages` strips those UI-only fields, so provider requests stay `{ role, content }`. The composer notices read the trailing assistant turn; invalid or absent JSON never hides the assistant text and never triggers a retry or a second LLM call.
+
+### Roadmap renderer
+
+A valid roadmap is rendered by `src/components/RoadmapGraph.tsx`; invalid replies keep plain text.
+
+- **Layout** (`src/lib/roadmap/layout.ts`, pure and unit-tested in `layout.test.ts`) — longest-path levelling over `roadmapEdges()`: roots sit in level 0, every other node one level below its deepest prerequisite, `roadmap.nodes` order within a level, each level centred. Cards are 208×96 px with 32 px horizontal and 64 px vertical gaps; a cycle guard keeps a malformed input from looping. The same roadmap always produces the same positions.
+- **Graph** — one SVG layer (`aria-hidden`) draws a cubic Bézier per prerequisite with an arrowhead; real HTML `<button>` cards sit above it and show the title (clamped to two lines), duration and difficulty as text. The wrapper scrolls horizontally, so a wide 12-node graph stays inside the message card on a narrow viewport.
+- **Details dialog** (`src/components/RoadmapNodeDialog.tsx`) — native `<dialog>` opened with `showModal()`, labelled by the node title. Shows summary, duration, difficulty, resources (URLs open in a new tab with `rel="noopener noreferrer"`, URL-less entries render as text) and prerequisite titles resolved from the same roadmap, with explicit "None" empty states. Close button, Escape and backdrop click dismiss it; native focus restoration returns to the card that opened it.
+- **Raw reply** — a valid reply hides its JSON behind a *View raw reply* `<details>`; the exact assistant text is never mutated. The graph never replaces text it cannot render.
+
+No graph, layout or animation library is used: the runtime dependencies stay React + React DOM.
 
 ### Security notes — read before pasting a real key
 
@@ -165,6 +176,9 @@ type RoadmapParseResult =
                                   │
                                   ▼ on `done`
                           parseRoadmap() ──▶ { roadmap } | { roadmapError }
+                                  │
+                                  ▼
+                          layoutRoadmap() ──▶ RoadmapGraph / RoadmapNodeDialog
 ```
 
 ### Target
@@ -275,6 +289,8 @@ Defined in `.env` (gitignored); documented in `.env.example`.
     ├── index.css           # Tailwind entry, imported by main.tsx
     ├── components/
     │   ├── App.tsx          # Chat UI — message list, composer, send handler
+    │   ├── RoadmapGraph.tsx # Layered DAG: SVG edges + positioned card buttons
+    │   ├── RoadmapNodeDialog.tsx # Native <dialog> with node details
     │   └── SettingsPanel.tsx # Provider / key / model / base-URL panel (ROADMAP-12)
     └── lib/
         ├── llm/             # Provider-agnostic adapter layer (ROADMAP-14)
@@ -287,10 +303,12 @@ Defined in `.env` (gitignored); documented in `.env.example`.
         │   ├── errors.ts            # HTTP/transport failures → typed ProviderError
         │   ├── transport.ts         # fetch + AbortSignal passthrough + request timeout
         │   └── *.test.ts            # Vitest conformance + unit tests
-        ├── roadmap/         # Structured-output contract (ROADMAP-2)
+        ├── roadmap/         # Structured-output contract + renderer core (ROADMAP-2/3)
         │   ├── types.ts             # Roadmap, RoadmapNode, RoadmapParseResult, roadmapEdges()
         │   ├── parse-roadmap.ts     # Tolerant extraction + hand-rolled validator
         │   ├── parse-roadmap.test.ts # Vitest coverage for every contract case
+        │   ├── layout.ts            # Deterministic layered layout (levels, positions, canvas)
+        │   ├── layout.test.ts       # Vitest coverage for levels, geometry, cycle guard
         │   └── prompt.ts            # ROADMAP_SYSTEM_PROMPT (schema + JSON-only rules)
         ├── settings/        # Versioned localStorage settings (ROADMAP-12)
         │   ├── llm-settings.ts      # load/save/clear + isConfigured, roadmap.llm.settings.v1
@@ -298,11 +316,9 @@ Defined in `.env` (gitignored); documented in `.env.example`.
         └── streaming/       # Token-by-token stream engine + React binding (ROADMAP-13/6)
             ├── chat-stream.ts       # createChatStream: coalesced, abortable, error-mapped
             ├── chat-stream.test.ts  # Vitest coverage for the engine
-            ├── use-chat-stream.ts   # useChatStream: settings → config → streamed messages → roadmap
-            └── use-chat-stream.test.ts # Vitest coverage for request assembly + roadmap finalization
+            ├── use-chat-stream.ts   # useChatStream: settings → config → streamed messages → per-turn roadmap
+            └── use-chat-stream.test.ts # Vitest coverage for request assembly + per-turn finalization
 ```
-
-Planned (does not exist yet): roadmap graph renderer.
 
 ---
 
@@ -313,7 +329,8 @@ Planned (does not exist yet): roadmap graph renderer.
 - Vite + React 19 + TypeScript + Tailwind scaffolding
 - Chat UI: message list, text input, send button, streamed `ChatMessage[]` history with role labels
 - Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, errors show in plain language, and idle/loading/streaming/stopped/error/no-key states are distinct
-- Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `ROADMAP_SYSTEM_PROMPT`; `useChatStream` injects the prompt as a request-only `system` message and exposes `roadmap` / `roadmapError`, and the composer reports the parse outcome without rendering a graph
+- Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `ROADMAP_SYSTEM_PROMPT`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
+- Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
 - Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key/model/base-URL inputs driven by the registry, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
@@ -331,7 +348,7 @@ Ordering mirrors the `ROADMAP` project in Plane; each task carries its own phase
 | 1 | `ROADMAP-13` Stream LLM responses token-by-token with abort & error handling | **high** | `ROADMAP-14` |
 | 2 | `ROADMAP-6` Wire chat UI to LLM providers with streaming | medium | `ROADMAP-12`, `ROADMAP-14`, `ROADMAP-13` |
 | 3 | `ROADMAP-2` Define roadmap structured-output contract (prompt + JSON graph schema) | low | `ROADMAP-6` |
-| 3 | `ROADMAP-3` Render roadmap as interactive graph with clickable cards | low | `ROADMAP-2` |
+| 3 | `ROADMAP-3` Render roadmap as interactive graph with clickable cards — **done** | medium | `ROADMAP-2` |
 | 4 | `ROADMAP-11` Add this README | medium | — (done) |
 | 5 | `ROADMAP-4` AWS Lambda function for LLM processing | low | Deferred — see below |
 | 5 | `ROADMAP-5` Deploy built index.html to S3 | low | `ROADMAP-6` |
