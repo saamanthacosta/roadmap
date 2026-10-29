@@ -22,11 +22,12 @@ export const LLM_SETTINGS_VERSION = 1
 export interface LlmSettings {
   /** Registry id of the chosen provider, e.g. `openai`. */
   providerId: string
-  /** API key for the chosen provider. Empty for keyless endpoints. */
+  /** API key for the chosen provider, or the proxy token when using the proxy. */
   apiKey: string
   /**
-   * Base URL override. Only the OpenAI-compatible provider exposes this in the
-   * UI; for the others it is kept at the registry default.
+   * Base URL override. Exposed for every provider so OpenAI and Anthropic can
+   * point at the optional Lambda proxy; empty values fall back to the registry
+   * default on save.
    */
   baseUrl: string
   /** Model override; prefilled from the provider's `defaultModel`. */

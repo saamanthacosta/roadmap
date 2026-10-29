@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >-
+  Transparent SSE proxy for OpenAI, Anthropic and one OpenAI-compatible
+  provider. The browser speaks the vendor wire format to this Function URL;
+  provider keys stay in Secrets Manager and never reach the client.
+
+Parameters:
+  ProxyToken:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: >-
+      Revocable token the browser sends in the API key field. Rotate it to cut
+      off every client.
+
+  AllowedOrigin:
+    Type: String
+    Default: '*'
+    Description: >-
+      Value returned in Access-Control-Allow-Origin. Set the deployed UI origin
+      (for example https://roadmap.example.com) in production.
+
+  OpenAISecretName:
+    Type: String
+    Default: roadmap/openai
+    Description: >-
+      Secrets Manager secret *name* (not ARN) whose SecretString is the raw
+      OpenAI API key.
+
+  AnthropicSecretName:
+    Type: String
+    Default: roadmap/anthropic
+    Description: >-
+      Secrets Manager secret *name* (not ARN) whose SecretString is the raw
+      Anthropic API key.
+
+  OpenAICompatibleUpstream:
+    Type: String
+    Default: ''
+    Description: >-
+      Base URL for /compat/v1, for example https://api.groq.com/openai. Leave
+      empty to disable the compatible route.
+
+  OpenAICompatibleApiKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+    Description: >-
+      Optional key for the compatible upstream. Leave empty for a keyless
+      upstream that Lambda can reach.
+
+Resources:
+  ProxyFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Sourcemap: false
+        Target: node22
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        EntryPoints:
+          - src/lambda/handler.ts
+    Properties:
+      FunctionName: roadmap-llm-proxy
+      Description: Streaming LLM proxy (ROADMAP-4)
+      Runtime: nodejs22.x
+      Architectures:
+        - arm64
+      Handler: handler.handler
+      CodeUri: ../
+      MemorySize: 512
+      Timeout: 300
+      Environment:
+        Variables:
+          PROXY_TOKEN: !Ref ProxyToken
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+          OPENAI_API_KEY: !Sub '{{resolve:secretsmanager:${OpenAISecretName}:SecretString}}'
+          ANTHROPIC_API_KEY: !Sub '{{resolve:secretsmanager:${AnthropicSecretName}:SecretString}}'
+          OPENAI_COMPATIBLE_UPSTREAM: !Ref OpenAICompatibleUpstream
+          OPENAI_COMPATIBLE_API_KEY: !Ref OpenAICompatibleApiKey
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource:
+                - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${OpenAISecretName}*'
+                - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${AnthropicSecretName}*'
+      FunctionUrlConfig:
+        AuthType: NONE
+        InvokeMode: RESPONSE_STREAM
+
+Outputs:
+  ProxyUrl:
+    Description: >-
+      Function URL. Use it as the UI Base URL with /openai/v1, /anthropic/v1 or
+      /compat/v1 appended.
+    Value: !GetAtt ProxyFunctionUrl.FunctionUrl

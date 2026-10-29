@@ -5,12 +5,12 @@
  * so a new provider shows up with its own label and defaults without editing
  * this component. The key input is `type="password"` while typing; once saved,
  * only the last four characters are rendered (the full value never reaches the
- * DOM). The base URL field is exposed only for the OpenAI-compatible provider,
- * whose endpoint is caller-supplied.
+ * DOM). The base URL field is exposed for every provider, so OpenAI and
+ * Anthropic can be pointed at the optional Lambda proxy; an empty value falls
+ * back to the registry default when saved.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { getProvider, listProviders } from '../lib/llm/registry'
-import { openAICompatibleProvider } from '../lib/llm/openai-compatible'
 import { defaultSettingsFor, type LlmSettings } from '../lib/settings/llm-settings'
 
 export interface SettingsPanelProps {
@@ -38,7 +38,6 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
   }, [settings])
 
   const provider = getProvider(draft.providerId)
-  const exposesBaseUrl = draft.providerId === openAICompatibleProvider.id
   const hasSavedKey = settings.apiKey.trim().length > 0
   const inputClass = 'w-full rounded border border-gray-300 px-3 py-2 text-sm'
 
@@ -69,7 +68,9 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
         </label>
 
         <div>
-          <span className="mb-1 block text-sm font-medium text-gray-700">API key</span>
+          <span className="mb-1 block text-sm font-medium text-gray-700">
+            API key or proxy token
+          </span>
           {hasSavedKey ? (
             <div className="flex items-center gap-2">
               <code
@@ -92,7 +93,9 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
               value={draft.apiKey}
               onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
               placeholder={
-                provider.requiresApiKey ? 'Paste your API key' : 'Optional for local endpoints'
+                provider.requiresApiKey
+                  ? 'Paste your API key or proxy token'
+                  : 'Proxy token (optional for direct local endpoints)'
               }
               autoComplete="off"
               className={inputClass}
@@ -110,21 +113,26 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
           />
         </label>
 
-        {exposesBaseUrl && (
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-gray-700">Base URL</span>
-            <input
-              type="text"
-              value={draft.baseUrl}
-              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-              className={inputClass}
-            />
-          </label>
-        )}
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-gray-700">Base URL</span>
+          <input
+            type="text"
+            value={draft.baseUrl}
+            onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+            placeholder={provider.defaultBaseUrl}
+            className={inputClass}
+          />
+          <span className="mt-1 block text-xs text-gray-500">
+            Defaults to {provider.defaultBaseUrl}. To use the proxy, paste the function URL plus the
+            provider prefix — <code>/openai/v1</code>, <code>/anthropic/v1</code> or{' '}
+            <code>/compat/v1</code> — and paste the proxy token in the field above.
+          </span>
+        </label>
 
         <p className="text-xs text-gray-500">
-          Your key lives in this browser only — it is stored in localStorage and sent only to the
-          provider you choose.
+          Saved keys live in this browser only — they are stored in localStorage and sent only to
+          the Base URL above. With the proxy, that URL is yours and the provider key stays on the
+          server.
         </p>
 
         <button

@@ -2,14 +2,14 @@
 
 A chat interface where you describe a study topic and an LLM returns a roadmap you can explore as an interactive graph.
 
-**Status: the chat UI streams real replies from OpenAI, Anthropic and any OpenAI-compatible endpoint, validates each completed reply against the roadmap JSON contract, and renders valid replies as an interactive graph with clickable study cards.** The composer can send, stream token-by-token and abort; a reply that does not validate stays readable as text with a plain-language fallback notice. See [Status & Roadmap](#status--roadmap) for exactly what works today.
+**Status: the chat UI streams real replies from OpenAI, Anthropic and any OpenAI-compatible endpoint, validates each completed reply against the roadmap JSON contract, and renders valid replies as an interactive graph with clickable study cards.** The composer can send, stream token-by-token and abort; a reply that does not validate stays readable as text with a plain-language fallback notice. The same adapters can also run through an optional Lambda streaming proxy, which keeps provider keys server-side and gives the browser only a revocable token. See [Status & Roadmap](#status--roadmap) for exactly what works today.
 
 | | |
 |---|---|
 | **Stack** | React 19, TypeScript, Vite 8, Tailwind CSS v3 |
 | **Package manager** | pnpm |
-| **LLM access** | Browser → provider, streamed, API key pasted in the UI |
-| **Backend** | None for this phase (a Lambda proxy is deferred, see [Why no backend yet](#why-no-backend-yet)) |
+| **LLM access** | Browser → provider directly, or browser → Lambda Function URL proxy → provider; SSE in both cases |
+| **Backend** | Optional: SAM-deployed Lambda Function URL proxy (`infra/`, ROADMAP-4). No persistence and no API Gateway |
 
 ---
 
@@ -19,45 +19,46 @@ This is the part most likely to get lost, so it is written down before any code 
 
 ### Where the API key comes from
 
-**You paste it in the UI.** A settings panel asks for your provider, your API key, and — for OpenAI-compatible providers — a base URL. The values are stored in `localStorage` under a single versioned key (`roadmap.llm.settings.v1`) and sent only to the provider you chose.
+**You paste it in the UI.** A settings panel asks for your provider, your API key (or proxy token), a base URL and a model. The values are stored in `localStorage` under a single versioned key (`roadmap.llm.settings.v1`). Without the proxy they are sent only to the provider you chose; with the proxy, the only browser credential is the proxy token.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │  Chat UI                                                     │
 │                                                              │
-│  ┌─ Settings ─────────────────────────────┐                  │
-│  │ Provider   [ OpenAI        ▾ ]         │                  │
-│  │ API key    [ ••••••••••••••••  ]        │──┐               │
-│  │ Base URL   [ https://api...   ]  *     │  │ localStorage  │
-│  │ Model      [ gpt-4o-mini     ▾ ]       │  │               │
-│  └────────────────────────────────────────┘  ▼               │
+│  ┌─ Settings ─────────────────────────────────┐              │
+│  │ Provider   [ OpenAI        ▾ ]             │              │
+│  │ Key/token  [ ••••••••••••••••  ]            │──┐           │
+│  │ Base URL   [ https://api...   ]  (editable) │  │ localStorage
+│  │ Model      [ gpt-4o-mini     ▾ ]           │  │           │
+│  └────────────────────────────────────────────┘  ▼           │
 │                                        roadmap.llm.          │
 │                                        settings.v1           │
 └──────────────────────────────────────────────────────────────┘
          │
          │  fetch + ReadableStream (SSE), AbortSignal
-         ▼
-   ┌─────────────┐   ┌──────────────┐   ┌───────────────────────┐
-   │   OpenAI    │   │  Anthropic   │   │ OpenAI-compatible     │
-   │  adapter    │   │   adapter    │   │ adapter (base URL)    │
-   └─────────────┘   └──────────────┘   └───────────────────────┘
-                                              │
-                          Groq · OpenRouter · Together · Ollama · LM Studio
+         ├─────────────── direct (key in this browser) ──────────▶ provider
+         │
+         └── optional proxy token ─▶ /<provider>/v1 ─▶ Lambda ─▶ provider
+                                             (key in Secrets Manager)
 ```
 
 No key is committed, no key is read from `.env`, and changing keys never requires a rebuild.
+
+The Base URL field is editable for **every** provider, not just the OpenAI-compatible one. An empty value falls back to the registry default on save. To use the proxy, paste the Function URL plus `/openai/v1`, `/anthropic/v1` or `/compat/v1`, and paste the proxy token in the key field. See [Optional Lambda proxy](#optional-lambda-proxy).
 
 ### Providers
 
 Three adapters ship at launch behind one interface. Chat code never branches on vendor.
 
-| Provider | Endpoint | Streaming | Browser CORS | Key |
+| Provider | Default endpoint | Streaming | Base URL in UI | Key |
 |---|---|---|---|---|
-| **OpenAI** | `https://api.openai.com/v1/chat/completions` | SSE (`stream: true`) | Supported natively | Required |
-| **Anthropic** | `https://api.anthropic.com/v1/messages` | SSE (`stream: true`) | Requires the `anthropic-dangerous-direct-browser-access: true` header | Required |
-| **OpenAI-compatible** | Any base URL you supply (defaults to Ollama at `http://localhost:11434/v1`) | SSE (`stream: true`) | Depends on the server — Ollama needs `OLLAMA_ORIGINS` set | Optional (local endpoints) |
+| **OpenAI** | `https://api.openai.com/v1/chat/completions` | SSE (`stream: true`) | Editable — point it at `/openai/v1` on the proxy | Required |
+| **Anthropic** | `https://api.anthropic.com/v1/messages` | SSE (`stream: true`) | Editable — point it at `/anthropic/v1` on the proxy | Required |
+| **OpenAI-compatible** | Any base URL you supply (defaults to Ollama at `http://localhost:11434/v1`) | SSE (`stream: true`) | Editable — point it at `/compat/v1` on the proxy | Optional (local endpoints) |
 
 The OpenAI-compatible adapter is what makes "some other defaults" cheap: Groq, OpenRouter, Together, LM Studio and Ollama all speak the OpenAI schema, so they are reachable by entering a base URL — no new code.
+
+Direct browser calls to Anthropic need `anthropic-dangerous-direct-browser-access: true` for CORS. The proxy strips that header and adds the server-side `x-api-key`, so the same adapter works through either path.
 
 Adapters are registered in a single registry (`src/lib/llm/registry.ts`). Look one up by id and call `stream(...)` — nothing branches on vendor:
 
@@ -90,6 +91,42 @@ Every response streams token-by-token over SSE parsed from a `ReadableStream`. T
 - Failures map to plain language — `401` → "check your API key", `429` → rate limited, network drop → retry — and never surface a stack trace.
 
 **No WebSocket, and no blocking whole-response fetch.** The original full design used WebSockets; they were dropped for cost (below), and SSE gets the same perceived speed without them.
+
+### Optional Lambda proxy
+
+`ROADMAP-4` adds a transparent SSE proxy for deployments where the key must not live in the browser. It is **optional**: the default path above still calls providers directly.
+
+```
+Browser ──POST /openai/v1/…──────────▶ Lambda Function URL (RESPONSE_STREAM)
+   Authorization: Bearer <proxy token>          │ strip client credentials
+                                                │ inject Secrets Manager key
+                                                ▼
+                                        OpenAI / Anthropic / compatible
+                                                │ SSE chunks, unbuffered
+                                                ▼
+                                             browser
+```
+
+| Route | Upstream |
+|---|---|
+| `/openai/v1/*` | `https://api.openai.com/v1/*` |
+| `/anthropic/v1/*` | `https://api.anthropic.com/v1/*` |
+| `/compat/v1/*` | `OPENAI_COMPATIBLE_UPSTREAM` |
+
+- **No adapter changes.** The proxy forwards the request body and the response body byte-for-byte, so `src/lib/llm/*`, `chat-stream.ts` and the renderer are untouched. Only the Base URL and the key field change.
+- **One browser credential:** the proxy token, pasted in the API key field. It is sent as `authorization: Bearer …` for OpenAI/compatible and `x-api-key` for Anthropic, which the proxy reads and replaces with the real provider key. Client `authorization`, `x-api-key`, `x-proxy-token`, cookies and `anthropic-dangerous-direct-browser-access` never reach the upstream.
+- **Statuses and CORS:** every success, error and preflight response carries CORS headers. An upstream `401`/`429` is passed through with its body, so the existing `mapHttpResponse` → plain-language message path still runs.
+- **Streaming:** chunks are written as they arrive; nothing is buffered until the upstream finishes. The client's existing 60 s time-to-first-byte limit still applies.
+- **Abort:** Stop closes the browser stream, which closes the response stream and aborts the upstream `fetch`.
+
+The handler, route/auth helpers and Vitest coverage live in `src/lambda/`. `scripts/lambda-local.mjs` serves the same handler locally because `sam local` cannot exercise `RESPONSE_STREAM`:
+
+```bash
+PROXY_TOKEN=dev-token ANTHROPIC_API_KEY=sk-ant-... pnpm lambda:local
+# Base URL: http://localhost:8787/anthropic/v1
+```
+
+Deployment (SAM, Node 22, Secrets Manager) is documented in [`infra/README.md`](infra/README.md). Deployment itself is deliberately separate from the code change.
 
 ### Roadmap contract
 
@@ -151,9 +188,10 @@ No graph, layout or animation library is used: the runtime dependencies stay Rea
 
 ### Security notes — read before pasting a real key
 
-- A browser-held key is visible to anything running on the page. This is acceptable for a single-user local tool; it would **not** be acceptable for a shared deployment.
+- A browser-held provider key is visible to anything running on the page. This is acceptable for a single-user local tool and for the direct path; use the proxy when the key must be shared or revocable.
 - Keys live in `localStorage`, are never logged, and are masked in the UI after saving.
-- `.env` is gitignored and contains only Plane MCP credentials. There are no LLM keys in `.env.example`.
+- With the proxy, the browser stores only the revocable proxy token. Provider keys are in Lambda environment variables resolved from Secrets Manager; the handler never logs them. Rotating `PROXY_TOKEN` cuts off every browser at once.
+- `.env` is gitignored and contains only Plane MCP credentials. There are no LLM keys in `.env.example`. The local harness reads provider keys from the shell environment, never from repo files.
 
 ---
 
@@ -181,34 +219,44 @@ No graph, layout or animation library is used: the runtime dependencies stay Rea
                           layoutRoadmap() ──▶ RoadmapGraph / RoadmapNodeDialog
 ```
 
-### Target
+### Optional proxy
 
 ```
-  Static index.html on S3
-        │  HTTP POST
+  Browser (static SPA)
+        │  POST /openai/v1/…  (Authorization: Bearer <proxy token>)
         ▼
-  API Gateway ──▶ Lambda (60s timeout)
-                     │  structured JSON (nodes; edges derived)
-                     ▼
-                   LLM
-                     │
-                     ▼
-                 tree saved to S3 ──▶ returned synchronously
+  Lambda Function URL (InvokeMode: RESPONSE_STREAM)
+        │  strip client credentials, inject the server-side key
+        ▼
+  OpenAI · Anthropic · compatible upstream
+        │  SSE chunks, forwarded as they arrive
+        ▼
+  browser parser → chat engine → roadmap graph
 ```
 
-### Why no backend yet
+There is no API Gateway and no persistence in this path. The Lambda is stateless: it holds no conversation and writes nothing to S3. Deployment is documented in [`infra/README.md`](infra/README.md).
 
-The first pass calls providers **directly from the browser** because the API key is yours and is pasted into the UI. That removes API Gateway, Lambda and the whole async question from the critical path, and it makes streaming a straight `fetch` instead of a proxied hop.
+### Why the proxy is optional
+
+The default path calls providers **directly from the browser** because the API key is yours and is pasted into the UI. That removes the proxy hop and makes streaming a straight `fetch`.
+
+The proxy exists for the cases the direct path cannot serve:
+
+- the key must be shared by a team rather than held per browser;
+- spend or rate must be controlled server-side;
+- a target provider lacks usable browser CORS.
+
+It is implemented and tested, but **deploying it is not required** and is a separate step. The direct path stays the default.
 
 Deliberately **not** used, all for the same reason — cost:
 
 | Dropped | Original role | Why |
 |---|---|---|
-| DynamoDB | Persist roadmap trees | S3 object storage is enough at this scale |
+| DynamoDB | Persist roadmap trees | No persistence is needed; the UI owns the conversation |
 | WebSocket | Real-time response push | SSE over HTTP delivers the same UX for free |
 | SQS | Queue generation jobs | Everything is synchronous |
 
-So the flow is **synchronous with a 1-minute cap**, not event-driven. The original full design is kept here as a reference so the omissions look intentional rather than forgotten.
+So the flow is **synchronous with a 1-minute time-to-first-byte cap**, not event-driven. The original full design is kept here as a reference so the omissions look intentional rather than forgotten.
 
 ---
 
@@ -226,6 +274,16 @@ pnpm dev        # http://localhost:5173
 ```
 
 To talk to a model, open the settings panel in the app and paste your API key.
+
+**Optional local proxy:**
+
+```bash
+PROXY_TOKEN=dev-token \
+ANTHROPIC_API_KEY=sk-ant-... \
+pnpm lambda:local     # http://localhost:8787
+```
+
+Point the UI's Base URL at `http://localhost:8787/anthropic/v1` (or `/openai/v1`, `/compat/v1`) and paste `dev-token` in the key field. The harness bundles the same handler that SAM deploys.
 
 **Production build:**
 
@@ -248,6 +306,18 @@ Defined in `.env` (gitignored); documented in `.env.example`.
 
 **LLM API keys are intentionally absent from this table.** They are entered in the UI and stored in `localStorage`.
 
+The proxy reads its own variables from the Lambda environment (or the local harness shell), never from `.env` in the browser build:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `PROXY_TOKEN` | Yes for the proxy | Revocable browser credential (`NoEcho` SAM parameter) |
+| `OPENAI_API_KEY` | For `/openai` | Resolved from Secrets Manager in AWS |
+| `ANTHROPIC_API_KEY` | For `/anthropic` | Resolved from Secrets Manager in AWS |
+| `OPENAI_COMPATIBLE_UPSTREAM` | For `/compat` | Base URL of the one compatible upstream |
+| `OPENAI_COMPATIBLE_API_KEY` | No | Optional key for that upstream |
+| `ALLOWED_ORIGIN` | No | `Access-Control-Allow-Origin` value; defaults to `*` |
+| `OPENAI_UPSTREAM` / `ANTHROPIC_UPSTREAM` | No | Official URLs by default; overrides for tests/self-hosting |
+
 ---
 
 ## Scripts
@@ -258,12 +328,14 @@ Defined in `.env` (gitignored); documented in `.env.example`.
 | `pnpm build` | `vite build` | Bundle for production into `dist/` (`pnpm typecheck` verifies types) |
 | `pnpm preview` | `vite preview` | Serve the production build locally for verification |
 | `pnpm typecheck` | `tsc --noEmit` | Type-check every `.ts`/`.tsx` file without emitting |
-| `pnpm test` | `vitest run` | Run the adapter, streaming and roadmap contract tests (mocked network, no keys) |
+| `pnpm test` | `vitest run` | Run the adapter, streaming, roadmap and proxy tests (mocked network or a local HTTP server, no keys) |
+| `pnpm lambda:local` | `node scripts/lambda-local.mjs` | Bundle the proxy handler with esbuild and serve it on `http://localhost:8787` |
 
 ### Verifying the adapters
 
 - `pnpm test` runs every adapter against the same conformance suite with a mocked `fetch`/`ReadableStream`, so it needs no keys and works in CI. It asserts the first delta, the endpoint and headers, typed error mapping (`401 → auth`, `429 → rate_limit`, other non-2xx → `provider`, network drop → `network`) and clean aborts.
-- **Live Anthropic CORS check:** paste an Anthropic key into the (planned) settings panel or call the adapter from the dev console at `http://localhost:5173`; a real `/v1/messages` call succeeds only because the adapter sends `anthropic-dangerous-direct-browser-access: true`.
+- **Proxy tests:** `src/lambda/handler.test.ts` runs the real handler against a local HTTP upstream. It proves the first chunk is readable before the upstream finishes, covers all three routes, 401/404/429 paths, CORS preflight, credential stripping and client-disconnect abort — no Lambda runtime or keys required.
+- **Live Anthropic CORS check:** paste an Anthropic key into the settings panel or call the adapter from the dev console at `http://localhost:5173`; a real `/v1/messages` call succeeds only because the adapter sends `anthropic-dangerous-direct-browser-access: true`. Through the proxy, the proxy strips that header and adds the key instead.
 - **Live Ollama check:** run Ollama locally and call the OpenAI-compatible adapter with `baseUrl: 'http://localhost:11434/v1'` and no `apiKey`.
 
 ---
@@ -279,11 +351,16 @@ Defined in `.env` (gitignored); documented in `.env.example`.
 ├── tailwind.config.ts
 ├── tsconfig.json           # TypeScript config (React 19 + Vite)
 ├── vite.config.ts
-├── vitest.config.ts        # Vitest config for the adapter tests
+├── vitest.config.ts        # Vitest config for adapters, streaming, roadmap and proxy tests
 ├── .env                    # gitignored — Plane MCP credentials
 ├── .env.example            # template for the above, never contains secrets
 ├── mcp/
 │   └── plane-mcp.sh        # Plane MCP server launcher
+├── scripts/
+│   └── lambda-local.mjs    # esbuild + local HTTP harness for the streaming proxy
+├── infra/
+│   ├── template.yaml       # SAM: Node 22 Function URL with RESPONSE_STREAM
+│   └── README.md           # Deploy prerequisites, secrets, client wiring
 └── src/
     ├── main.tsx            # React root
     ├── index.css           # Tailwind entry, imported by main.tsx
@@ -291,7 +368,11 @@ Defined in `.env` (gitignored); documented in `.env.example`.
     │   ├── App.tsx          # Chat UI — message list, composer, send handler
     │   ├── RoadmapGraph.tsx # Layered DAG: SVG edges + positioned card buttons
     │   ├── RoadmapNodeDialog.tsx # Native <dialog> with node details
-    │   └── SettingsPanel.tsx # Provider / key / model / base-URL panel (ROADMAP-12)
+    │   └── SettingsPanel.tsx # Provider / key-or-token / model / base-URL panel
+    ├── lambda/          # Streaming proxy (ROADMAP-4), excluded from the client bundle
+    │   ├── handler.ts           # Function URL handler: auth, route, stream, CORS, abort
+    │   ├── upstream.ts          # Pure path → upstream mapping, header lists, token compare
+    │   └── handler.test.ts      # Local upstream HTTP server + fake response stream
     └── lib/
         ├── llm/             # Provider-agnostic adapter layer (ROADMAP-14)
         │   ├── types.ts             # ChatRequest, StreamDelta, ProviderConfig, ProviderError, LLMProvider
@@ -331,8 +412,9 @@ Defined in `.env` (gitignored); documented in `.env.example`.
 - Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, errors show in plain language, and idle/loading/streaming/stopped/error/no-key states are distinct
 - Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `ROADMAP_SYSTEM_PROMPT`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
 - Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
-- Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key/model/base-URL inputs driven by the registry, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`
+- Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key-or-token/model/base-URL inputs driven by the registry, base URL editable for every provider, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
+- Streaming proxy (`src/lambda/`, `scripts/lambda-local.mjs`, `infra/`): transparent OpenAI/Anthropic/compatible SSE pass-through behind a Function URL, proxy-token gate, client credential stripping, CORS on success/error/preflight, upstream abort on client disconnect, chunk-by-chunk streaming tests, local harness and a SAM template. Deploying is a separate step.
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
 - Plane MCP launcher and documented credentials
 
@@ -350,20 +432,20 @@ Ordering mirrors the `ROADMAP` project in Plane; each task carries its own phase
 | 3 | `ROADMAP-2` Define roadmap structured-output contract (prompt + JSON graph schema) | low | `ROADMAP-6` |
 | 3 | `ROADMAP-3` Render roadmap as interactive graph with clickable cards — **done** | medium | `ROADMAP-2` |
 | 4 | `ROADMAP-11` Add this README | medium | — (done) |
-| 5 | `ROADMAP-4` AWS Lambda function for LLM processing | low | Deferred — see below |
+| 5 | `ROADMAP-4` Create AWS Lambda SSE proxy for LLM providers — handler, tests, harness and SAM template **done**; deploy pending | low | See below |
 | 5 | `ROADMAP-5` Deploy built index.html to S3 | low | `ROADMAP-6` |
 
 **Critical path:** `ROADMAP-1` → `ROADMAP-14` → `ROADMAP-13` → `ROADMAP-6` → `ROADMAP-2` → `ROADMAP-3`.
 
 `ROADMAP-12` runs in parallel with `ROADMAP-14`/`ROADMAP-13` and joins at `ROADMAP-6`.
 
-### Why the Lambda task is deferred
+### Why deploying the proxy is deferred
 
-`ROADMAP-4` moves the API key server-side. It is **not** on the critical path any more: with the key pasted into the UI, the browser calls the provider directly. Revisit it only when one of these becomes true:
+`ROADMAP-4` moves the API key server-side, but it is **not** on the critical path: with the key pasted into the UI, the browser calls the provider directly. The handler, tests, local harness and SAM template are in the repo so the option is ready; deploying it is a separate decision. Revisit deployment only when one of these becomes true:
 
 - The key must be shared across a team rather than held per-browser
 - You need server-side spend or rate limiting
 - You target a provider without usable browser CORS
 
-When that happens, the Lambda must proxy SSE rather than buffer, so streaming survives the hop.
+The proxy streams SSE instead of buffering, so streaming survives the hop. Deploy steps, secrets and client wiring are in [`infra/README.md`](infra/README.md).
 

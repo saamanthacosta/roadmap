@@ -10,6 +10,10 @@ pnpm-debug.log*
 node_modules
 dist
 
+# Local Lambda harness + SAM build output
+.lambda-local
+.aws-sam
+
 # Editor directories and files
 .vscode/*
 !vscode/extensions.json

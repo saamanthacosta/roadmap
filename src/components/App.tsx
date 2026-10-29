@@ -105,7 +105,7 @@ export default function App() {
           </div>
           {!isConfigured && (
             <p className="mt-2 text-sm text-amber-700">
-              Add your {providerLabel} API key in Settings to enable Send.
+              Add your {providerLabel} API key or proxy token in Settings to enable Send.
             </p>
           )}
           {loading && (
