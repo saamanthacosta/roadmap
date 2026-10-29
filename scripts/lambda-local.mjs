@@ -13,7 +13,9 @@
  *   ALLOWED_ORIGIN              default *
  *   OPENAI_API_KEY              server-side OpenAI key
  *   ANTHROPIC_API_KEY           server-side Anthropic key
- *   OPENAI_COMPATIBLE_UPSTREAM  base URL for /compat/v1
+ *   OPENAI_COMPATIBLE_UPSTREAM  host root for /compat/v1, without /v1
+ *                               (e.g. http://127.0.0.1:11434; the request
+ *                               path, including /v1, is appended)
  *   OPENAI_COMPATIBLE_API_KEY   optional key for that upstream
  *   OPENAI_UPSTREAM             optional override (default https://api.openai.com)
  *   ANTHROPIC_UPSTREAM          optional override (default https://api.anthropic.com)

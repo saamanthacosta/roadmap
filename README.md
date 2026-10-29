@@ -313,7 +313,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `PROXY_TOKEN` | Yes for the proxy | Revocable browser credential (`NoEcho` SAM parameter) |
 | `OPENAI_API_KEY` | For `/openai` | Resolved from Secrets Manager in AWS |
 | `ANTHROPIC_API_KEY` | For `/anthropic` | Resolved from Secrets Manager in AWS |
-| `OPENAI_COMPATIBLE_UPSTREAM` | For `/compat` | Base URL of the one compatible upstream |
+| `OPENAI_COMPATIBLE_UPSTREAM` | For `/compat` | Host root of the one compatible upstream, without `/v1` (the request path is appended) |
 | `OPENAI_COMPATIBLE_API_KEY` | No | Optional key for that upstream |
 | `ALLOWED_ORIGIN` | No | `Access-Control-Allow-Origin` value; defaults to `*` |
 | `OPENAI_UPSTREAM` / `ANTHROPIC_UPSTREAM` | No | Official URLs by default; overrides for tests/self-hosting |

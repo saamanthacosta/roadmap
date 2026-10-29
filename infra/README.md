@@ -93,7 +93,7 @@ harness instead:
 ```bash
 PROXY_TOKEN=dev-token \
 ANTHROPIC_API_KEY=sk-ant-... \
-OPENAI_COMPATIBLE_UPSTREAM=http://127.0.0.1:11434/v1 \
+OPENAI_COMPATIBLE_UPSTREAM=http://127.0.0.1:11434 \
 pnpm lambda:local
 ```
 
