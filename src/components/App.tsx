@@ -1,10 +1,16 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import RoadmapGraph from './RoadmapGraph'
 import SettingsPanel from './SettingsPanel'
 import { ROADMAP_SYSTEM_PROMPT } from '../lib/roadmap/prompt'
 import { resolveProvider } from '../lib/settings/llm-settings'
 import { useLlmSettings } from '../lib/settings/use-llm-settings'
 import { useChatStream } from '../lib/streaming/use-chat-stream'
+
+/** Example topics offered before the first message; choosing one fills the composer. */
+const EXAMPLE_PROMPTS = ['Learn Rust', 'Pass AWS SAA', 'Understand Kubernetes', 'Study for IELTS']
+
+/** Distance from the bottom (px) that still counts as “following” the stream. */
+const STICK_THRESHOLD = 120
 
 export default function App() {
   const [message, setMessage] = useState('')
@@ -13,10 +19,36 @@ export default function App() {
     systemPrompt: ROADMAP_SYSTEM_PROMPT,
   })
 
+  // Auto-scroll follows new streamed content unless the user has scrolled up.
+  const transcriptRef = useRef<HTMLElement | null>(null)
+  const stickToBottomRef = useRef(true)
+
+  const handleScroll = () => {
+    const el = transcriptRef.current
+    if (!el) return
+    stickToBottomRef.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_THRESHOLD
+  }
+
+  useEffect(() => {
+    if (!stickToBottomRef.current) return
+    const el = transcriptRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+  }, [messages])
+
   const handleSend = () => {
     if (!message.trim()) return
+    // Sending is an explicit intent to follow the reply, so resume auto-scroll.
+    stickToBottomRef.current = true
     send(message)
     setMessage('')
+  }
+
+  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    if (canSend) handleSend()
   }
 
   // The composer notices describe the latest reply only, so they come from the
@@ -27,60 +59,104 @@ export default function App() {
   const roadmapError = lastReply?.roadmapError
 
   const providerLabel = resolveProvider(settings.providerId).label
-  const canSend = isConfigured && !streaming
+  const canSend = isConfigured && !streaming && message.trim().length > 0
   // Loading = the request is in flight but the first token has not arrived yet.
   const loading = streaming && text === ''
 
   return (
-    <div className="min-h-screen bg-gray-100 p-8">
-      <div className="max-w-2xl mx-auto">
-        <h1 className="text-2xl font-bold mb-6 text-center">Study Roadmap Generator</h1>
-
-        <SettingsPanel settings={settings} onSave={save} onClearKey={clearKey} />
-
-        <div className="space-y-3 max-h-[70vh] overflow-y-auto">
-          {messages.map((msg, i) => (
-            <div
-              key={i}
-              data-testid="chat-message"
-              data-role={msg.role}
-              className={
-                msg.role === 'user'
-                  ? 'p-4 bg-blue-600 text-white rounded-lg shadow'
-                  : 'p-4 bg-white rounded-lg shadow'
-              }
-            >
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide opacity-70">
-                {msg.role === 'user' ? 'You' : providerLabel}
-              </p>
-              {msg.role === 'assistant' && msg.roadmap ? (
-                <div className="space-y-3">
-                  <RoadmapGraph roadmap={msg.roadmap} />
-                  <details className="text-xs text-gray-500">
-                    <summary className="cursor-pointer select-none font-medium">
-                      View raw reply
-                    </summary>
-                    <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-gray-700">
-                      {msg.content}
-                    </pre>
-                  </details>
-                </div>
-              ) : msg.content ? (
-                <p className="whitespace-pre-wrap">{msg.content}</p>
-              ) : (
-                <p className="text-gray-400">Thinking…</p>
-              )}
-            </div>
-          ))}
+    <div className="flex h-dvh flex-col overflow-hidden bg-gray-100">
+      <header className="shrink-0 px-4 pb-2 pt-4 sm:px-6">
+        <div className="mx-auto w-full max-w-5xl">
+          <h1 className="text-center text-2xl font-bold">Study Roadmap Generator</h1>
         </div>
+      </header>
 
-        <div className="mt-4">
+      <main
+        ref={transcriptRef}
+        onScroll={handleScroll}
+        data-testid="transcript"
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
+          <SettingsPanel settings={settings} onSave={save} onClearKey={clearKey} />
+
+          {messages.length === 0 ? (
+            <div
+              data-testid="empty-state"
+              className="flex flex-col items-center gap-4 py-16 text-center"
+            >
+              <div>
+                <p className="text-lg font-medium text-gray-900">
+                  Describe what you want to learn.
+                </p>
+                <p className="mt-1 text-sm text-gray-500">
+                  Pick an example to start, then send it when you are ready.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                {EXAMPLE_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    data-testid="example-prompt"
+                    onClick={() => setMessage(prompt)}
+                    className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 transition hover:border-blue-400 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {messages.map((msg, i) => (
+                <div
+                  key={i}
+                  data-testid="chat-message"
+                  data-role={msg.role}
+                  className={
+                    msg.role === 'user'
+                      ? 'rounded-lg bg-blue-600 p-4 text-white shadow'
+                      : 'rounded-lg bg-white p-4 shadow'
+                  }
+                >
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide opacity-70">
+                    {msg.role === 'user' ? 'You' : providerLabel}
+                  </p>
+                  {msg.role === 'assistant' && msg.roadmap ? (
+                    <div className="space-y-3">
+                      <RoadmapGraph roadmap={msg.roadmap} />
+                      <details className="text-xs text-gray-500">
+                        <summary className="cursor-pointer select-none font-medium">
+                          View raw reply
+                        </summary>
+                        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-gray-700">
+                          {msg.content}
+                        </pre>
+                      </details>
+                    </div>
+                  ) : msg.content ? (
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                  ) : (
+                    <p className="text-gray-400">Thinking…</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </main>
+
+      <footer className="shrink-0 border-t border-gray-200 bg-gray-100/95 backdrop-blur">
+        <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
           <div className="flex gap-2">
             <input
               type="text"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              className="flex-1 border rounded-lg padding px-4"
+              onKeyDown={handleComposerKeyDown}
+              aria-label="Ask about your study topic"
+              className="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 px-4 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
               placeholder="Ask about your study topic..."
             />
             <button
@@ -88,7 +164,7 @@ export default function App() {
               data-testid="send-button"
               onClick={handleSend}
               disabled={!canSend}
-              className="border rounded-lg padding bg-blue-600 text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-10 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Send
             </button>
@@ -97,7 +173,7 @@ export default function App() {
                 type="button"
                 data-testid="stop-button"
                 onClick={stop}
-                className="border rounded-lg padding bg-white text-gray-700"
+                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
               >
                 Stop
               </button>
@@ -144,7 +220,7 @@ export default function App() {
             </p>
           )}
         </div>
-      </div>
+      </footer>
     </div>
   )
 }
