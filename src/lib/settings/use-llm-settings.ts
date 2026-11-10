@@ -24,8 +24,8 @@ import {
 
 export interface UseLlmSettings {
   settings: LlmSettings
-  /** Normalize and persist the given settings. */
-  save: (settings: LlmSettings) => void
+  /** Normalize and persist the given settings; true when they reached storage. */
+  save: (settings: LlmSettings) => boolean
   /** Remove the stored API key and persist. */
   clearKey: () => void
   /** Whether Send may proceed for the current provider. */
@@ -57,19 +57,18 @@ export function useLlmSettings(): UseLlmSettings {
     })
   }, [])
 
-  const applySave = useCallback((next: LlmSettings) => {
+  const applySave = useCallback((next: LlmSettings): boolean => {
     const result = saveSettings(next)
     setSettings(result.settings)
     setLastSavePersisted(result.persisted)
     setStorageAvailable(isStorageAvailable())
     // Saving here supersedes any pending "changed elsewhere" notice.
     setExternalUpdate(false)
+    return result.persisted
   }, [])
 
   const save = useCallback(
-    (next: LlmSettings) => {
-      applySave(next)
-    },
+    (next: LlmSettings): boolean => applySave(next),
     [applySave],
   )
 

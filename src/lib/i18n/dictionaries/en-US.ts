@@ -81,6 +81,9 @@ export const enUS = {
   'settings.storageNote':
     'Saved keys live in this browser only — they are stored in localStorage and sent only to the Base URL above. With the proxy, that URL is yours and the provider key stays on the server.',
   'settings.save': 'Save',
+  'settings.unsaved': 'Unsaved changes',
+  'settings.saved': 'Saved',
+  'settings.saveFailed': 'Save failed',
   'settings.storageBlocked':
     "Settings won't persist in this browser — storage is blocked or full. Your changes still apply to this tab for now.",
   'settings.externalUpdateDirty':

@@ -27,7 +27,8 @@ import {
 
 export interface SettingsPanelProps {
   settings: LlmSettings
-  onSave: (settings: LlmSettings) => void
+  /** Persist the given settings; true when they reached storage. */
+  onSave: (settings: LlmSettings) => boolean
   onClearKey: () => void
   /** False when the browser blocks storage (e.g. private mode) or is full. */
   storageAvailable: boolean
@@ -54,6 +55,13 @@ export default function SettingsPanel({
   const baselineRef = useRef<LlmSettings>(settings)
   // Set by Save so the normalized settings replace the draft wholesale.
   const adoptNextRef = useRef(false)
+  // Save feedback: `saved` auto-clears after ~1.8s, `error` persists until a
+  // save actually reaches storage (retry stays available without an edit).
+  const [saveState, setSaveState] = useState<'idle' | 'saved' | 'error'>('idle')
+  // Re-armed on every failed attempt: the tint is already visible, so the
+  // shake needs its class re-applied to replay.
+  const [shaking, setShaking] = useState(false)
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Reconcile every persisted update field-by-field. A clean draft adopts it in
   // full; a dirty draft keeps its edited fields and follows the untouched ones,
@@ -75,6 +83,28 @@ export default function SettingsPanel({
     draft.baseUrl !== baselineRef.current.baseUrl ||
     draft.model !== baselineRef.current.model
 
+  // A clean form after a failed save stays actionable so the user can retry.
+  const canSave = dirty || lastSavePersisted === false
+
+  // Never leave a pending reset timer behind on unmount.
+  useEffect(
+    () => () => {
+      if (resetTimerRef.current !== null) clearTimeout(resetTimerRef.current)
+    },
+    [],
+  )
+
+  // Editing during the success window cancels it immediately: the draft is no
+  // longer saved, so the cue returns and Save becomes actionable again.
+  useEffect(() => {
+    if (!dirty) return
+    if (resetTimerRef.current !== null) {
+      clearTimeout(resetTimerRef.current)
+      resetTimerRef.current = null
+    }
+    setSaveState((current) => (current === 'saved' ? 'idle' : current))
+  }, [dirty])
+
   const provider = getProvider(draft.providerId)
   const hasSavedKey = settings.apiKey.trim().length > 0
   const inputClass =
@@ -88,10 +118,26 @@ export default function SettingsPanel({
   }
 
   const handleSave = () => {
+    if (!canSave) return
+    if (resetTimerRef.current !== null) {
+      clearTimeout(resetTimerRef.current)
+      resetTimerRef.current = null
+    }
     // Adopt the normalized settings the store persists, not the raw draft: an
     // empty base URL/model falls back to registry defaults on save.
     adoptNextRef.current = true
-    onSave(draft)
+    const persisted = onSave(draft)
+    if (!persisted) {
+      setSaveState('error')
+      setShaking(true)
+      return
+    }
+    setSaveState('saved')
+    setShaking(false)
+    resetTimerRef.current = setTimeout(() => {
+      resetTimerRef.current = null
+      setSaveState('idle')
+    }, 1800)
   }
 
   const handleClearKey = () => {
@@ -99,6 +145,20 @@ export default function SettingsPanel({
     setDraft((current) => clearKey(current))
     onClearKey()
   }
+
+  const saveButtonClass =
+    saveState === 'saved'
+      ? 'bg-status-success text-surface-raised motion-safe:animate-save-pop'
+      : saveState === 'error'
+        ? `border-status-danger bg-status-danger/10 text-status-danger${
+            shaking ? ' motion-safe:animate-save-shake' : ''
+          }`
+        : canSave
+          ? 'bg-blue-600 text-white'
+          : 'cursor-not-allowed bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
+  // The draft becomes clean a tick after a successful save; hide the cue from
+  // the confirmation render onward instead of flashing it away.
+  const showDirtyCue = dirty && saveState !== 'saved'
 
   return (
     <div className="space-y-3">
@@ -212,13 +272,38 @@ export default function SettingsPanel({
 
       <p className="text-xs text-fg-muted">{t('settings.storageNote')}</p>
 
-      <button
-        type="button"
-        onClick={handleSave}
-        className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white"
-      >
-        {t('settings.save')}
-      </button>
+      <div className="mt-1 flex items-center justify-end gap-3">
+        {showDirtyCue && (
+          <span className="flex items-center gap-1.5 text-xs font-medium text-fg-muted motion-safe:animate-fade-in">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
+            {t('settings.unsaved')}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={!canSave || saveState === 'saved'}
+          onAnimationEnd={() => setShaking(false)}
+          className={`rounded border border-transparent px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed ${saveButtonClass}`}
+        >
+          {saveState === 'saved' ? (
+            <>
+              <span aria-hidden="true">✓ </span>
+              {t('settings.saved')}
+            </>
+          ) : (
+            t('settings.save')
+          )}
+        </button>
+      </div>
+
+      <p role="status" aria-live="polite" className="sr-only">
+        {saveState === 'saved'
+          ? t('settings.saved')
+          : saveState === 'error'
+            ? t('settings.saveFailed')
+            : ''}
+      </p>
     </div>
   )
 }

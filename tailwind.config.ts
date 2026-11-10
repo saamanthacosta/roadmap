@@ -25,6 +25,29 @@ export default {
         'status-success': 'rgb(var(--status-success) / <alpha-value>)',
         'status-danger': 'rgb(var(--status-danger) / <alpha-value>)',
       },
+      // Settings save feedback. Applied with `motion-safe:`; the global
+      // reduced-motion rule in src/index.css shortens them further.
+      keyframes: {
+        'fade-in': {
+          '0%': { opacity: '0', transform: 'translateY(2px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'save-pop': {
+          '0%': { transform: 'scale(0.96)' },
+          '55%': { transform: 'scale(1.04)' },
+          '100%': { transform: 'scale(1)' },
+        },
+        'save-shake': {
+          '0%, 100%': { transform: 'translateX(0)' },
+          '20%, 60%': { transform: 'translateX(-3px)' },
+          '40%, 80%': { transform: 'translateX(3px)' },
+        },
+      },
+      animation: {
+        'fade-in': 'fade-in 180ms ease-out',
+        'save-pop': 'save-pop 320ms ease-out',
+        'save-shake': 'save-shake 320ms ease-in-out',
+      },
     },
   },
   plugins: [],

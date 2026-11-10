@@ -19,7 +19,8 @@ export interface SettingsModalProps {
   /** Called after the dialog closes, however it was dismissed. */
   onClose: () => void
   settings: LlmSettings
-  onSave: (settings: LlmSettings) => void
+  /** Persist the given settings; true when they reached storage. */
+  onSave: (settings: LlmSettings) => boolean
   onClearKey: () => void
   /** False when the browser blocks storage (e.g. private mode) or is full. */
   storageAvailable: boolean

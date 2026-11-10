@@ -80,6 +80,9 @@ export const ptBR: Record<MessageKey, string> = {
   'settings.storageNote':
     'As chaves salvas ficam apenas neste navegador — são armazenadas no localStorage e enviadas somente para a URL base acima. Com o proxy, essa URL é sua e a chave do provedor fica no servidor.',
   'settings.save': 'Salvar',
+  'settings.unsaved': 'Alterações não salvas',
+  'settings.saved': 'Salvo',
+  'settings.saveFailed': 'Falha ao salvar',
   'settings.storageBlocked':
     'As configurações não serão salvas neste navegador — o armazenamento está bloqueado ou cheio. Suas alterações ainda se aplicam a esta aba por enquanto.',
   'settings.externalUpdateDirty':
