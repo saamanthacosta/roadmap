@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
-import { SUPPORTED_LOCALES, type Locale } from '../lib/i18n/locale'
+import { LOCALE_FLAGS, SUPPORTED_LOCALES, type Locale } from '../lib/i18n/locale'
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { THEME_MODES, type ThemeMode } from '../lib/theme/theme'
 import { useTheme } from '../lib/theme/use-theme'
@@ -48,54 +48,12 @@ const THEME_LABEL_KEYS: Record<ThemeMode, MessageKey> = {
   dark: 'theme.dark',
 }
 
-/** Brazil flag, inline SVG so Windows does not render a letter pair. */
-function BrazilFlag() {
-  return (
-    <svg viewBox="0 0 24 16" aria-hidden="true" className="h-4 w-6 shrink-0 rounded-[2px]">
-      <rect width="24" height="16" fill="#009B3A" />
-      <path d="M12 2.4 21.2 8 12 13.6 2.8 8Z" fill="#FEDF00" />
-      <circle cx="12" cy="8" r="3.2" fill="#002776" />
-      <path d="M8.8 7.1c2.1 1 4.3 1 6.4 0" fill="none" stroke="#fff" strokeWidth=".8" />
-    </svg>
-  )
-}
-
-const US_STRIPE_Y = [0, 2.46, 4.92, 7.38, 9.84, 12.3, 14.76]
-const US_STARS: Array<[number, number]> = [
-  [1.4, 1.3],
-  [3.8, 1.3],
-  [6.2, 1.3],
-  [8.6, 1.3],
-  [2.6, 3],
-  [5, 3],
-  [7.4, 3],
-  [1.4, 4.7],
-  [3.8, 4.7],
-  [6.2, 4.7],
-  [8.6, 4.7],
-  [2.6, 6.4],
-  [5, 6.4],
-  [7.4, 6.4],
-]
-
-/** United States flag, inline SVG for the same reason. */
-function UnitedStatesFlag() {
-  return (
-    <svg viewBox="0 0 24 16" aria-hidden="true" className="h-4 w-6 shrink-0 rounded-[2px]">
-      <rect width="24" height="16" fill="#fff" />
-      {US_STRIPE_Y.map((y) => (
-        <rect key={y} y={y} width="24" height="1.23" fill="#B22234" />
-      ))}
-      <rect width="10" height="8.6" fill="#3C3B6E" />
-      {US_STARS.map(([cx, cy]) => (
-        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r=".45" fill="#fff" />
-      ))}
-    </svg>
-  )
-}
-
 function LocaleFlag({ locale }: { locale: Locale }) {
-  return locale === 'pt-BR' ? <BrazilFlag /> : <UnitedStatesFlag />
+  return (
+    <span aria-hidden="true" className="shrink-0 text-base leading-none">
+      {LOCALE_FLAGS[locale]}
+    </span>
+  )
 }
 
 function CheckIcon() {

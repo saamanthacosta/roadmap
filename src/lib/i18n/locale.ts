@@ -18,6 +18,15 @@ export const SUPPORTED_LOCALES = ['pt-BR', 'en-US'] as const
 /** A supported locale tag. */
 export type Locale = (typeof SUPPORTED_LOCALES)[number]
 
+/**
+ * Flag per locale: locale metadata, not dictionary copy (a flag has no
+ * translatable key). Windows may render the pair as "BR"/"US" instead.
+ */
+export const LOCALE_FLAGS: Record<Locale, string> = {
+  'pt-BR': '🇧🇷',
+  'en-US': '🇺🇸',
+}
+
 /** Fallback used whenever nothing else can be resolved. */
 export const DEFAULT_LOCALE: Locale = 'en-US'
 

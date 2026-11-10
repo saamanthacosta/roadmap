@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  LOCALE_FLAGS,
   LOCALE_STORAGE_KEY,
+  SUPPORTED_LOCALES,
   detectLocale,
   loadStoredLocale,
   normalizeLocale,
@@ -114,6 +116,18 @@ describe('locale persistence', () => {
 
     expect(saveLocale('pt-BR')).toBe(false)
     expect(loadStoredLocale()).toBeUndefined()
+  })
+})
+
+describe('locale flags', () => {
+  it('defines the exact emoji for each locale', () => {
+    expect(LOCALE_FLAGS).toEqual({ 'pt-BR': '🇧🇷', 'en-US': '🇺🇸' })
+  })
+
+  it('provides a non-empty flag for every supported locale', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(LOCALE_FLAGS[locale]).toBeTruthy()
+    }
   })
 })
 
