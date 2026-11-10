@@ -5,7 +5,10 @@ import {
   HORIZONTAL_GAP,
   VERTICAL_GAP,
   layoutRoadmap,
+  type RoadmapEdgeRoute,
+  type RoadmapLayout,
   type RoadmapLayoutNode,
+  type RoadmapRoutePoint,
 } from './layout'
 import type { Roadmap, RoadmapNode } from './types'
 
@@ -39,6 +42,64 @@ const overlaps = (a: RoadmapLayoutNode, b: RoadmapLayoutNode): boolean =>
   a.x + a.width > b.x &&
   a.y < b.y + b.height &&
   a.y + a.height > b.y
+
+/**
+ * Does a route segment cross the card's interior?
+ *
+ * Touching a card edge is allowed (a port sits on it), so the comparison is
+ * strict on every side. Routes are axis-aligned; the sampled fallback keeps
+ * the helper honest for the defensive same-level segment.
+ */
+const segmentIntersectsCard = (
+  a: RoadmapRoutePoint,
+  b: RoadmapRoutePoint,
+  card: RoadmapLayoutNode,
+): boolean => {
+  const inside = (x: number, y: number): boolean =>
+    card.x < x && x < card.x + card.width && card.y < y && y < card.y + card.height
+
+  const minX = Math.min(a.x, b.x)
+  const maxX = Math.max(a.x, b.x)
+  const minY = Math.min(a.y, b.y)
+  const maxY = Math.max(a.y, b.y)
+
+  if (minY === maxY) {
+    return card.y < minY && minY < card.y + card.height && card.x < maxX && card.x + card.width > minX
+  }
+  if (minX === maxX) {
+    return card.x < minX && minX < card.x + card.width && card.y < maxY && card.y + card.height > minY
+  }
+
+  for (let step = 0; step <= 100; step += 1) {
+    const t = step / 100
+    if (inside(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return true
+  }
+  return false
+}
+
+const routeIntersectsCard = (route: RoadmapEdgeRoute, card: RoadmapLayoutNode): boolean =>
+  route.points.some((point, index) => {
+    const next = route.points[index + 1]
+    return next ? segmentIntersectsCard(point, next, card) : false
+  })
+
+/** Every route starts on its source's bottom edge and ends on its target's top edge. */
+const expectRoutePorts = (layout: RoadmapLayout, route: RoadmapEdgeRoute): void => {
+  const placed = byId(layout.nodes)
+  const from = placed.get(route.from)
+  const to = placed.get(route.to)
+  expect(from).toBeDefined()
+  expect(to).toBeDefined()
+
+  const start = route.points[0]
+  const end = route.points[route.points.length - 1]
+  expect(start.y).toBe(from!.y + from!.height)
+  expect(start.x).toBeGreaterThanOrEqual(from!.x)
+  expect(start.x).toBeLessThanOrEqual(from!.x + from!.width)
+  expect(end.y).toBe(to!.y)
+  expect(end.x).toBeGreaterThanOrEqual(to!.x)
+  expect(end.x).toBeLessThanOrEqual(to!.x + to!.width)
+}
 
 describe('layoutRoadmap — levels', () => {
   it('places a linear roadmap one card per level', () => {
@@ -231,5 +292,112 @@ describe('layoutRoadmap — defensive edges', () => {
 
     expect(layout.edges).toEqual([{ from: 'a', to: 'b' }])
     expect(byId(layout.nodes).get('b')?.level).toBe(1)
+  })
+})
+
+describe('layoutRoadmap — connector routes', () => {
+  it('gives Containers with Docker one tail per outgoing edge at distinct ports', () => {
+    const layout = layoutRoadmap(
+      roadmap([
+        node('docker', [], { title: 'Containers with Docker' }),
+        node('kubernetes', ['docker'], { title: 'Container Orchestration with Kubernetes' }),
+        node('cicd', ['docker'], { title: 'CI/CD Pipelines' }),
+      ]),
+    )
+
+    const tails = layout.routes.filter((route) => route.from === 'docker')
+    expect(tails).toHaveLength(2)
+    expect(new Set(tails.map((route) => route.points[0].x)).size).toBe(2)
+    expect(tails.map((route) => route.to).sort()).toEqual(['cicd', 'kubernetes'])
+    for (const route of layout.routes) expectRoutePorts(layout, route)
+  })
+
+  it('renders exactly 0 / 1 / 2 / 3 distinct tails from one card', () => {
+    for (const count of [0, 1, 2, 3]) {
+      const targets = Array.from({ length: count }, (_, index) => node(`target-${index}`, ['source']))
+      const layout = layoutRoadmap(roadmap([node('source'), ...targets]))
+
+      const tails = layout.routes.filter((route) => route.from === 'source')
+      expect(tails).toHaveLength(count)
+      expect(new Set(tails.map((route) => route.points[0].x)).size).toBe(count)
+      for (const route of layout.routes) expectRoutePorts(layout, route)
+    }
+  })
+
+  it('uses distinct target ports when two cards feed the same target', () => {
+    const layout = layoutRoadmap(roadmap([node('a'), node('b'), node('c', ['a', 'b'])]))
+
+    const heads = layout.routes.filter((route) => route.to === 'c')
+    expect(heads).toHaveLength(2)
+    expect(new Set(heads.map((route) => route.points.at(-1)!.x)).size).toBe(2)
+    for (const route of layout.routes) expectRoutePorts(layout, route)
+  })
+
+  it('routes a multi-level edge around every unrelated card', () => {
+    const layout = layoutRoadmap(
+      roadmap([node('a'), node('b', ['a']), node('c', ['a', 'b'])]),
+    )
+
+    const spanning = layout.routes.find((route) => route.from === 'a' && route.to === 'c')
+    expect(spanning).toBeDefined()
+    expect(spanning!.multiLevel).toBe(true)
+    // `b` sits between `a` and `c`; the long edge must not pass beneath it.
+    expect(routeIntersectsCard(spanning!, byId(layout.nodes).get('b')!)).toBe(false)
+    expect(layout.width).toBeGreaterThan(CARD_WIDTH)
+
+    for (const route of layout.routes) {
+      for (const card of layout.nodes) {
+        if (card.id === route.from || card.id === route.to) continue
+        expect(routeIntersectsCard(route, card)).toBe(false)
+      }
+      expectRoutePorts(layout, route)
+    }
+  })
+
+  it('is deterministic for routes as well as nodes', () => {
+    const input = roadmap([
+      node('a'),
+      node('b', ['a']),
+      node('c', ['a', 'b']),
+      node('d', ['b', 'c']),
+    ])
+
+    const first = layoutRoadmap(input)
+    const second = layoutRoadmap(input)
+
+    expect(second.routes).toEqual(first.routes)
+    expect(JSON.stringify(second.routes)).toBe(JSON.stringify(first.routes))
+  })
+
+  it('returns no routes and a zero canvas for an empty roadmap', () => {
+    const layout = layoutRoadmap(roadmap([]))
+
+    expect(layout.nodes).toEqual([])
+    expect(layout.edges).toEqual([])
+    expect(layout.routes).toEqual([])
+    expect(layout.width).toBe(0)
+    expect(layout.height).toBe(0)
+  })
+
+  it('keeps every endpoint on its card in a wide 12-node roadmap', () => {
+    const layout = layoutRoadmap(
+      roadmap([
+        node('n1'),
+        node('n2'),
+        node('n3'),
+        node('n4', ['n1']),
+        node('n5', ['n1']),
+        node('n6', ['n2']),
+        node('n7', ['n3']),
+        node('n8', ['n4', 'n5']),
+        node('n9', ['n6', 'n7']),
+        node('n10', ['n8']),
+        node('n11', ['n9']),
+        node('n12', ['n10', 'n11']),
+      ]),
+    )
+
+    expect(layout.routes).toHaveLength(layout.edges.length)
+    for (const route of layout.routes) expectRoutePorts(layout, route)
   })
 })

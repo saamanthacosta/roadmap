@@ -2,10 +2,11 @@
  * Interactive roadmap graph.
  *
  * Renders a validated `Roadmap` as a top-down layered DAG: an SVG layer with
- * one cubic Bézier connector per prerequisite edge, and real HTML `<button>`
- * cards positioned from `layoutRoadmap()`. Cards open a native dialog with the
- * node's study details. There is no graph library — the layout is plain
- * arithmetic and the connectors are plain SVG.
+ * one orthogonal connector per prerequisite edge, and real HTML `<button>`
+ * cards positioned from `layoutRoadmap()`. Connector ports and lane routing are
+ * computed by the layout, so each edge starts and ends on its own card. Cards
+ * open a native dialog with the node's study details. There is no graph
+ * library — the layout is plain arithmetic and the connectors are plain SVG.
  */
 import { useId, useMemo, useState } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
@@ -31,10 +32,6 @@ export default function RoadmapGraph({ roadmap }: RoadmapGraphProps) {
   // Marker ids are document-global, so each graph instance needs its own.
   const markerId = `roadmap-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
-  const positions = useMemo(
-    () => new Map(layout.nodes.map((entry) => [entry.id, entry])),
-    [layout],
-  )
   const selectedNode = selectedId
     ? roadmap.nodes.find((node) => node.id === selectedId)
     : undefined
@@ -57,7 +54,7 @@ export default function RoadmapGraph({ roadmap }: RoadmapGraphProps) {
           className="relative"
           style={{ width: layout.width, height: layout.height }}
         >
-          {layout.edges.length > 0 && (
+          {layout.routes.length > 0 && (
             <svg
               className="pointer-events-none absolute inset-0"
               width={layout.width}
@@ -77,28 +74,23 @@ export default function RoadmapGraph({ roadmap }: RoadmapGraphProps) {
                   <path d="M0,0 L6,3 L0,6 z" fill="rgb(var(--roadmap-edge))" />
                 </marker>
               </defs>
-              {layout.edges.map((edge) => {
-                const from = positions.get(edge.from)
-                const to = positions.get(edge.to)
-                if (!from || !to) return null
-
-                const x1 = from.x + from.width / 2
-                const y1 = from.y + from.height
-                const x2 = to.x + to.width / 2
-                const y2 = to.y
-                const midY = (y1 + y2) / 2
-
-                return (
-                  <path
-                    key={`${edge.from}->${edge.to}`}
-                    d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
-                    fill="none"
-                    stroke="rgb(var(--roadmap-edge))"
-                    strokeWidth={1.5}
-                    markerEnd={`url(#${markerId})`}
-                  />
-                )
-              })}
+              {layout.routes.map((route) => (
+                <path
+                  key={`${route.from}->${route.to}`}
+                  data-testid="roadmap-edge"
+                  data-edge-from={route.from}
+                  data-edge-to={route.to}
+                  data-multi-level={route.multiLevel ? 'true' : undefined}
+                  d={route.points
+                    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+                    .join(' ')}
+                  fill="none"
+                  stroke="rgb(var(--roadmap-edge))"
+                  strokeWidth={1.5}
+                  strokeLinejoin="round"
+                  markerEnd={`url(#${markerId})`}
+                />
+              ))}
             </svg>
           )}
 
