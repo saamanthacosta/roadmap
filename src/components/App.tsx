@@ -21,6 +21,9 @@ const EXAMPLE_KEYS: MessageKey[] = [
 /** Distance from the bottom (px) that still counts as “following” the stream. */
 const STICK_THRESHOLD = 120
 
+/** Composer growth cap (~6 rows) before the textarea scrolls internally. */
+const COMPOSER_MAX_HEIGHT = 160
+
 export default function App() {
   const { t } = useI18n()
   const [message, setMessage] = useState('')
@@ -44,6 +47,15 @@ export default function App() {
   const transcriptRef = useRef<HTMLElement | null>(null)
   const stickToBottomRef = useRef(true)
 
+  // Composer grows with its content up to COMPOSER_MAX_HEIGHT, then scrolls.
+  const composerRef = useRef<HTMLTextAreaElement | null>(null)
+  useEffect(() => {
+    const el = composerRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, COMPOSER_MAX_HEIGHT)}px`
+  }, [message])
+
   const handleScroll = () => {
     const el = transcriptRef.current
     if (!el) return
@@ -64,10 +76,14 @@ export default function App() {
     stickToBottomRef.current = true
     send(message)
     setMessage('')
+    // Keep the caret in the composer for the next turn.
+    composerRef.current?.focus()
   }
 
-  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    // Shift+Enter falls through to the textarea's own newline behaviour.
+    if (e.shiftKey) return
     e.preventDefault()
     if (canSend) handleSend()
   }
@@ -165,35 +181,53 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="shrink-0 border-t border-border bg-gray-100/95 backdrop-blur dark:bg-gray-950/95">
+      <footer className="shrink-0 border-t border-border bg-surface/95 backdrop-blur">
         <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
-          <div className="flex gap-2">
-            <input
-              type="text"
+          <div className="flex items-end gap-2 rounded-2xl border border-border bg-surface-raised p-2 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent">
+            <textarea
+              ref={composerRef}
+              rows={1}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={handleComposerKeyDown}
               aria-label={t('composer.ariaLabel')}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-900 placeholder:text-gray-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-400 dark:focus-visible:outline-blue-400"
               placeholder={t('composer.placeholder')}
+              className="max-h-40 w-full min-w-0 resize-none break-words bg-transparent px-2 py-2.5 text-sm leading-5 text-fg placeholder:text-fg-muted focus:outline-none"
             />
-            <button
-              type="button"
-              data-testid="send-button"
-              onClick={handleSend}
-              disabled={!canSend}
-              className="h-10 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:outline-blue-400"
-            >
-              {t('composer.send')}
-            </button>
-            {streaming && (
+            {streaming ? (
               <button
                 type="button"
                 data-testid="stop-button"
                 onClick={stop}
-                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:focus-visible:outline-blue-400"
+                aria-label={t('composer.stop')}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-fg transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
               >
-                {t('composer.stop')}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5"
+                  fill="currentColor"
+                >
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="send-button"
+                onClick={handleSend}
+                disabled={!canSend}
+                aria-label={t('composer.send')}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-surface transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-fg-muted"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-5 w-5"
+                  fill="currentColor"
+                >
+                  <path d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z" />
+                </svg>
               </button>
             )}
           </div>
