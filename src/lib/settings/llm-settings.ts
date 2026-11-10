@@ -88,11 +88,18 @@ export function clearKey(settings: LlmSettings): LlmSettings {
   return { ...settings, apiKey: '' }
 }
 
-/** Show only the last four characters of a stored key, e.g. `••••••••1234`. */
+/**
+ * Show only the last four characters of a stored key behind a bounded mask,
+ * e.g. `••••abc1234` for a short key or `••••••••1234` for a long one.
+ *
+ * The bullet count is clamped to 4–8 so the mask width is constant (8–12
+ * characters) regardless of the secret's length; this keeps the saved-key row
+ * inside the settings dialog.
+ */
 export function maskKey(apiKey: string): string {
   const trimmed = apiKey.trim()
   if (!trimmed) return ''
-  const dots = '•'.repeat(Math.max(4, trimmed.length - 4))
+  const dots = '•'.repeat(Math.min(Math.max(4, trimmed.length - 4), 8))
   return `${dots}${trimmed.slice(-4)}`
 }
 

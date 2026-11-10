@@ -211,17 +211,17 @@ export default function SettingsPanel({
           {t('settings.apiKey')}
         </span>
         {hasSavedKey ? (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <code
               data-testid="masked-key"
-              className="rounded bg-gray-100 px-2 py-1 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="min-w-0 break-all rounded bg-gray-100 px-2 py-1 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-200"
             >
               {maskKey(settings.apiKey)}
             </code>
             <button
               type="button"
               onClick={handleClearKey}
-              className="text-sm font-medium text-red-600 underline dark:text-red-400"
+              className="shrink-0 whitespace-nowrap text-sm font-medium text-red-600 underline dark:text-red-400"
             >
               {t('settings.clearKey')}
             </button>

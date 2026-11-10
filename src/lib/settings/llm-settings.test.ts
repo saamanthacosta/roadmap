@@ -285,7 +285,23 @@ describe('maskKey', () => {
     const masked = maskKey('sk-super-secret-1234')
     expect(masked.endsWith('1234')).toBe(true)
     expect(masked).not.toContain('sk-super-secret')
-    expect(masked.length).toBe('sk-super-secret-1234'.length)
+    expect(masked).toBe('••••••••1234')
+  })
+
+  it('keeps a constant mask length regardless of key length', () => {
+    const masked20 = maskKey(`${'a'.repeat(16)}1234`)
+    const masked128 = maskKey(`${'a'.repeat(124)}1234`)
+    expect(masked20).toBe('••••••••1234')
+    expect(masked128).toBe('••••••••1234')
+    expect(masked20.length).toBe(masked128.length)
+  })
+
+  it('clamps the bullet count at the 4, 5, 8, 9 and 64 character boundaries', () => {
+    expect(maskKey('abcd')).toBe('••••abcd')
+    expect(maskKey('abcde')).toBe('••••bcde')
+    expect(maskKey('abcdefgh')).toBe('••••efgh')
+    expect(maskKey('abcdefghi')).toBe('•••••fghi')
+    expect(maskKey(`${'a'.repeat(60)}1234`)).toBe('••••••••1234')
   })
 
   it('handles short, empty and whitespace-only keys', () => {
