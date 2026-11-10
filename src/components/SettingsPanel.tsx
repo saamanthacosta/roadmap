@@ -10,13 +10,14 @@
  * back to the registry default when saved.
  *
  * Rendered as the body of `SettingsModal`, so it has no page-level card styling;
- * the modal unmounts it on close so draft edits never survive reopening. While
- * the draft is dirty a cross-tab update is announced but never overwrites the
- * user's edits.
+ * the modal unmounts it on close so draft edits never survive reopening. A
+ * cross-tab update is reconciled field-by-field: the draft keeps the fields the
+ * user edited and adopts the untouched ones.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { getProvider, listProviders } from '../lib/llm/registry'
+import { reconcileSettingsDraft } from '../lib/settings/draft'
 import {
   clearKey,
   defaultSettingsFor,
@@ -49,13 +50,30 @@ export default function SettingsPanel({
   const { t } = useI18n()
   const providers = useMemo(() => listProviders(), [])
   const [draft, setDraft] = useState<LlmSettings>(settings)
-  const [dirty, setDirty] = useState(false)
+  // Last `settings` prop seen: a draft field still equal to it was not edited.
+  const baselineRef = useRef<LlmSettings>(settings)
+  // Set by Save so the normalized settings replace the draft wholesale.
+  const adoptNextRef = useRef(false)
 
-  // Adopt persisted values only while the draft is clean, so an update from
-  // another tab can never silently replace unsaved edits.
+  // Reconcile every persisted update field-by-field. A clean draft adopts it in
+  // full; a dirty draft keeps its edited fields and follows the untouched ones,
+  // so Clear key or a cross-tab save never reverts unrelated edits.
   useEffect(() => {
-    if (!dirty) setDraft(settings)
-  }, [settings, dirty])
+    const previous = baselineRef.current
+    baselineRef.current = settings
+    if (adoptNextRef.current) {
+      adoptNextRef.current = false
+      setDraft(settings)
+      return
+    }
+    setDraft((current) => reconcileSettingsDraft(current, previous, settings))
+  }, [settings])
+
+  const dirty =
+    draft.providerId !== baselineRef.current.providerId ||
+    draft.apiKey !== baselineRef.current.apiKey ||
+    draft.baseUrl !== baselineRef.current.baseUrl ||
+    draft.model !== baselineRef.current.model
 
   const provider = getProvider(draft.providerId)
   const hasSavedKey = settings.apiKey.trim().length > 0
@@ -63,19 +81,16 @@ export default function SettingsPanel({
     'w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-400'
   const persistenceFailing = !storageAvailable || lastSavePersisted === false
 
-  const updateDraft = (next: LlmSettings) => {
-    setDraft(next)
-    setDirty(true)
-  }
-
   const handleProviderChange = (providerId: string) => {
     // Keys are per-provider: switching resets the key and loads the new
     // provider's registry defaults for model and base URL.
-    updateDraft(defaultSettingsFor(providerId))
+    setDraft(defaultSettingsFor(providerId))
   }
 
   const handleSave = () => {
-    setDirty(false)
+    // Adopt the normalized settings the store persists, not the raw draft: an
+    // empty base URL/model falls back to registry defaults on save.
+    adoptNextRef.current = true
     onSave(draft)
   }
 
@@ -155,7 +170,7 @@ export default function SettingsPanel({
           <input
             type="password"
             value={draft.apiKey}
-            onChange={(e) => updateDraft({ ...draft, apiKey: e.target.value })}
+            onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
             placeholder={
               provider.requiresApiKey
                 ? t('settings.apiKeyPlaceholder')
@@ -172,7 +187,7 @@ export default function SettingsPanel({
         <input
           type="text"
           value={draft.model}
-          onChange={(e) => updateDraft({ ...draft, model: e.target.value })}
+          onChange={(e) => setDraft({ ...draft, model: e.target.value })}
           className={inputClass}
         />
       </label>
@@ -182,7 +197,7 @@ export default function SettingsPanel({
         <input
           type="text"
           value={draft.baseUrl}
-          onChange={(e) => updateDraft({ ...draft, baseUrl: e.target.value })}
+          onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
           placeholder={provider.defaultBaseUrl}
           className={inputClass}
         />

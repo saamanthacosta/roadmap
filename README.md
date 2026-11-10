@@ -27,7 +27,7 @@ The persistence contract (ROADMAP-17):
 - **Fallbacks:** corrupt JSON, a missing/unknown `version`, an unknown provider id or missing fields fall back to registry defaults without throwing. A payload written by an earlier build with the same `v1` key still loads.
 - **Plaintext caveat:** the key is stored in plaintext `localStorage` (see [Security notes](#security-notes--read-before-pasting-a-real-key)). Clearing the key persists immediately.
 - **Write failures / private mode:** when storage is blocked, absent or full, settings stay in memory for the session and the panel shows a non-blocking "won't persist in this browser" notice; nothing crashes.
-- **Cross-tab:** a `storage` event for this key makes other open tabs adopt the new settings without a reload. If a tab has an unsaved draft, it keeps the draft and shows a "settings changed in another tab" notice instead of overwriting it. Same-tab saves and unrelated storage keys raise no notice.
+- **Cross-tab:** a `storage` event for this key makes other open tabs adopt the new settings without a reload. A tab with an unsaved draft reconciles field-by-field: it keeps the fields the user edited, adopts the untouched ones (e.g. a key cleared or base URL changed elsewhere) and shows a "settings changed in another tab" notice. Same-tab saves and unrelated storage keys raise no notice.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -399,9 +399,11 @@ The proxy reads its own variables from the Lambda environment (or the local harn
         │   ├── layout.ts            # Deterministic layered layout (levels, positions, canvas)
         │   ├── layout.test.ts       # Vitest coverage for levels, geometry, cycle guard
         │   └── prompt.ts            # ROADMAP_SYSTEM_PROMPT (schema + JSON-only rules)
-        ├── settings/        # Versioned localStorage settings (ROADMAP-12/17)
+        ├── settings/        # Versioned localStorage settings (ROADMAP-12/17/21)
         │   ├── llm-settings.ts      # load/save-with-persisted, maskKey, storage probe + cross-tab helper, roadmap.llm.settings.v1
         │   ├── llm-settings.test.ts # Round-trip, fallback, failure, maskKey and storage-event coverage
+        │   ├── draft.ts             # reconcileSettingsDraft: clean adopts in full, dirty keeps edited fields only
+        │   ├── draft.test.ts        # Clean/dirty/mixed merge, Clear key and provider-boundary coverage
         │   └── use-llm-settings.ts  # React binding: save, clearKey, storage status, cross-tab adoption
         └── streaming/       # Token-by-token stream engine + React binding (ROADMAP-13/6)
             ├── chat-stream.ts       # createChatStream: coalesced, abortable, error-mapped
@@ -421,7 +423,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 - Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, errors show in plain language, and idle/loading/streaming/stopped/error/no-key states are distinct
 - Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `ROADMAP_SYSTEM_PROMPT`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
 - Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
-- Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key-or-token/model/base-URL inputs driven by the registry, base URL editable for every provider, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`, and a hardened persistence contract — storage probe and `persisted` result, non-blocking "won't persist" notice, cross-tab adoption that never overwrites an unsaved draft
+- Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key-or-token/model/base-URL inputs driven by the registry, base URL editable for every provider, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`, and a hardened persistence contract — storage probe and `persisted` result, non-blocking "won't persist" notice, and field-level draft reconciliation that keeps edited fields while adopting untouched ones from Clear key or a cross-tab save
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Streaming proxy (`src/lambda/`, `scripts/lambda-local.mjs`, `infra/`): transparent OpenAI/Anthropic/compatible SSE pass-through behind a Function URL, proxy-token gate, client credential stripping, CORS on success/error/preflight, upstream abort on client disconnect, chunk-by-chunk streaming tests, local harness and a SAM template. Deploying is a separate step.
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
