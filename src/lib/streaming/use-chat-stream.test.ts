@@ -111,6 +111,24 @@ describe('buildRequestMessages', () => {
     ])
     expect('roadmap' in request[1]).toBe(false)
   })
+
+  it('strips the UI-only streamStatus from every message', () => {
+    const withStatus: RoadmapChatMessage[] = [
+      user('hi'),
+      { role: 'assistant', content: 'partial', streamStatus: 'stopped' },
+    ]
+
+    const request = buildRequestMessages(withStatus, 'SYSTEM')
+
+    expect(request).toEqual([
+      { role: 'system', content: 'SYSTEM' },
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: 'partial' },
+    ])
+    for (const message of request) {
+      expect(Object.keys(message).sort()).toEqual(['content', 'role'])
+    }
+  })
 })
 
 describe('finalizeRoadmap', () => {
@@ -254,7 +272,9 @@ describe('applyRoadmapFinalization — per-turn roadmaps', () => {
     const history: RoadmapChatMessage[] = [user('hi')]
     expect(applyRoadmapFinalization(history, { status: 'done', text: ROADMAP_JSON })).toBe(history)
 
-    const already: RoadmapChatMessage[] = [{ role: 'assistant', content: 'text' }]
+    const already: RoadmapChatMessage[] = [
+      { role: 'assistant', content: 'text', streamStatus: 'stopped' },
+    ]
     expect(applyRoadmapFinalization(already, { status: 'stopped', text: 'text' })).toBe(already)
   })
 
@@ -268,6 +288,34 @@ describe('applyRoadmapFinalization — per-turn roadmaps', () => {
     expect(next[0].roadmapError).toBeUndefined()
     expect(next[0].roadmap).toBeUndefined()
   })
+
+  it('records the terminal status on the turn it finalizes', () => {
+    const history: RoadmapChatMessage[] = [user('plan me'), assistant(ROADMAP_JSON)]
+
+    const next = settled(history, { status: 'done', text: ROADMAP_JSON })
+
+    expect(next[1].streamStatus).toBe('done')
+  })
+
+  it.each(['stopped', 'error'] as const)(
+    'preserves the %s status after a follow-up turn starts',
+    (status) => {
+      let messages: RoadmapChatMessage[] = [user('one'), assistant('partial')]
+      messages = applyStreamUpdate(messages, { status: 'streaming', text: 'partial' })
+      messages = applyStreamUpdate(messages, { status, text: 'partial' })
+      messages = applyRoadmapFinalization(messages, { status, text: 'partial' })
+
+      // A follow-up reserves a new trailing assistant turn.
+      messages = [...messages, user('two'), assistant('')]
+      messages = applyStreamUpdate(messages, { status: 'streaming', text: 'next' })
+
+      expect(messages[1]).toEqual({
+        role: 'assistant',
+        content: 'partial',
+        streamStatus: status,
+      })
+    },
+  )
 })
 
 describe('applyStreamUpdate — token-by-token rendering', () => {
@@ -276,22 +324,30 @@ describe('applyStreamUpdate — token-by-token rendering', () => {
 
     expect(applyStreamUpdate(history, { status: 'streaming', text: 'R' })).toEqual([
       user('hi'),
-      assistant('R'),
+      { role: 'assistant', content: 'R', streamStatus: 'streaming' },
     ])
     // The second flush replaces the content with the fuller accumulation.
-    expect(applyStreamUpdate([user('hi'), assistant('R')], { status: 'streaming', text: 'Road' })).toEqual([
+    expect(
+      applyStreamUpdate([user('hi'), assistant('R')], { status: 'streaming', text: 'Road' }),
+    ).toEqual([
       user('hi'),
-      assistant('Road'),
+      { role: 'assistant', content: 'Road', streamStatus: 'streaming' },
     ])
   })
 
-  it('leaves the loading placeholder untouched until the first token', () => {
+  it('records the status on the empty loading placeholder', () => {
     const history = [user('hi'), assistant('')]
-    expect(applyStreamUpdate(history, { status: 'streaming', text: '' })).toBe(history)
+    expect(applyStreamUpdate(history, { status: 'streaming', text: '' })).toEqual([
+      user('hi'),
+      { role: 'assistant', content: '', streamStatus: 'streaming' },
+    ])
   })
 
-  it('returns the same reference when the text has not changed (skips a render)', () => {
-    const history = [user('hi'), assistant('Road')]
+  it('returns the same reference when neither text nor status changed', () => {
+    const history: RoadmapChatMessage[] = [
+      user('hi'),
+      { role: 'assistant', content: 'Road', streamStatus: 'streaming' },
+    ]
     expect(applyStreamUpdate(history, { status: 'streaming', text: 'Road' })).toBe(history)
   })
 
@@ -301,7 +357,7 @@ describe('applyStreamUpdate — token-by-token rendering', () => {
       user('first'),
       assistant('first answer'),
       user('second'),
-      assistant('partial'),
+      { role: 'assistant', content: 'partial', streamStatus: 'streaming' },
     ])
   })
 })
@@ -313,7 +369,22 @@ describe('applyStreamUpdate — settle', () => {
       const history = [user('hi'), assistant('partial')]
       expect(applyStreamUpdate(history, { status, text: 'partial' })).toEqual([
         user('hi'),
-        assistant('partial'),
+        { role: 'assistant', content: 'partial', streamStatus: status },
+      ])
+    },
+  )
+
+  it.each(['stopped', 'error', 'done'] as const)(
+    'records %s even when the text did not change',
+    (status) => {
+      const history: RoadmapChatMessage[] = [
+        user('hi'),
+        { role: 'assistant', content: 'partial', streamStatus: 'streaming' },
+      ]
+
+      expect(applyStreamUpdate(history, { status, text: 'partial' })).toEqual([
+        user('hi'),
+        { role: 'assistant', content: 'partial', streamStatus: status },
       ])
     },
   )

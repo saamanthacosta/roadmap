@@ -36,6 +36,10 @@ export const enUS = {
 
   'chat.you': 'You',
   'chat.thinking': 'Thinking…',
+  'chat.drafting': 'Drafting your roadmap…',
+  'chat.refining': 'Refining…',
+  'chat.stopped': 'Stopped before the roadmap was ready.',
+  'chat.error': 'The reply failed before the roadmap was ready.',
   'chat.viewRawReply': 'View raw reply',
 
   'composer.ariaLabel': 'Ask about your study topic',

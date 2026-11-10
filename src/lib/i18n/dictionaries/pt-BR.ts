@@ -35,6 +35,10 @@ export const ptBR: Record<MessageKey, string> = {
 
   'chat.you': 'Você',
   'chat.thinking': 'Pensando…',
+  'chat.drafting': 'Montando seu roteiro…',
+  'chat.refining': 'Refinando…',
+  'chat.stopped': 'Interrompido antes do roteiro ficar pronto.',
+  'chat.error': 'A resposta falhou antes do roteiro ficar pronto.',
   'chat.viewRawReply': 'Ver resposta bruta',
 
   'composer.ariaLabel': 'Pergunte sobre seu tópico de estudo',

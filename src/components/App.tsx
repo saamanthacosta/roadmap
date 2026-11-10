@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import AppHeader from './AppHeader'
 import RoadmapGraph from './RoadmapGraph'
 import SettingsModal from './SettingsModal'
+import StreamingStatus from './StreamingStatus'
 import { ROADMAP_SYSTEM_PROMPT } from '../lib/roadmap/prompt'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { errorMessageKey } from '../lib/i18n/translate'
@@ -9,6 +10,7 @@ import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { resolveProvider } from '../lib/settings/llm-settings'
 import { useLlmSettings } from '../lib/settings/use-llm-settings'
 import { useChatStream } from '../lib/streaming/use-chat-stream'
+import { deriveStreamPhase, isStreamProgressPhase } from '../lib/streaming/stream-phase'
 
 /** Example topics offered before the first message; choosing one fills the composer. */
 const EXAMPLE_KEYS: MessageKey[] = [
@@ -23,6 +25,26 @@ const STICK_THRESHOLD = 120
 
 /** Composer growth cap (~6 rows) before the textarea scrolls internally. */
 const COMPOSER_MAX_HEIGHT = 160
+
+/**
+ * Raw provider reply, kept out of the live card and revealed on demand.
+ *
+ * Streaming text is never rendered directly (it is JSON), so a settled turn
+ * that is not a roadmap still lets the user inspect the exact reply.
+ */
+function RawReply({ content }: { content: string }) {
+  const { t } = useI18n()
+  return (
+    <details className="text-xs text-fg-muted">
+      <summary className="cursor-pointer select-none font-medium">
+        {t('chat.viewRawReply')}
+      </summary>
+      <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-fg-body dark:bg-gray-950 dark:ring-1 dark:ring-gray-800">
+        {content}
+      </pre>
+    </details>
+  )
+}
 
 export default function App() {
   const { t } = useI18n()
@@ -97,8 +119,6 @@ export default function App() {
 
   const providerLabel = resolveProvider(settings.providerId).label
   const canSend = isConfigured && !streaming && message.trim().length > 0
-  // Loading = the request is in flight but the first token has not arrived yet.
-  const loading = streaming && text === ''
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-surface text-fg">
@@ -139,43 +159,73 @@ export default function App() {
             </div>
           ) : (
             <div className="space-y-3">
-              {messages.map((msg, i) => (
-                <div
-                  key={i}
-                  data-testid="chat-message"
-                  data-role={msg.role}
-                  className={
-                    msg.role === 'user'
-                      ? 'rounded-lg bg-blue-600 p-4 text-white shadow'
-                      : 'rounded-lg bg-white p-4 shadow dark:bg-gray-900 dark:ring-1 dark:ring-gray-800'
-                  }
-                >
-                  <p
-                    className={`mb-1 text-xs font-semibold uppercase tracking-wide ${
-                      msg.role === 'user' ? 'text-white' : 'text-fg-muted'
-                    }`}
+              {messages.map((msg, i) => {
+                const isTrailing = i === messages.length - 1
+                // The trailing turn reads the live hook state; earlier turns
+                // keep their own terminal status so a follow-up send cannot
+                // resurrect a stopped/error fragment.
+                const phase = deriveStreamPhase({
+                  status:
+                    msg.role === 'assistant'
+                      ? isTrailing
+                        ? status
+                        : (msg.streamStatus ?? 'done')
+                      : 'idle',
+                  text: isTrailing ? text : msg.content,
+                  roadmap: msg.roadmap,
+                  roadmapError: msg.roadmapError,
+                })
+
+                return (
+                  <div
+                    key={i}
+                    data-testid="chat-message"
+                    data-role={msg.role}
+                    className={
+                      msg.role === 'user'
+                        ? 'rounded-lg bg-blue-600 p-4 text-white shadow'
+                        : 'rounded-lg bg-white p-4 shadow dark:bg-gray-900 dark:ring-1 dark:ring-gray-800'
+                    }
                   >
-                    {msg.role === 'user' ? t('chat.you') : providerLabel}
-                  </p>
-                  {msg.role === 'assistant' && msg.roadmap ? (
-                    <div className="space-y-3">
-                      <RoadmapGraph roadmap={msg.roadmap} />
-                      <details className="text-xs text-fg-muted">
-                        <summary className="cursor-pointer select-none font-medium">
-                          {t('chat.viewRawReply')}
-                        </summary>
-                        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-fg-body dark:bg-gray-950 dark:ring-1 dark:ring-gray-800">
-                          {msg.content}
-                        </pre>
-                      </details>
-                    </div>
-                  ) : msg.content ? (
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
-                  ) : (
-                    <p className="text-fg-muted">{t('chat.thinking')}</p>
-                  )}
-                </div>
-              ))}
+                    <p
+                      className={`mb-1 text-xs font-semibold uppercase tracking-wide ${
+                        msg.role === 'user' ? 'text-white' : 'text-fg-muted'
+                      }`}
+                    >
+                      {msg.role === 'user' ? t('chat.you') : providerLabel}
+                    </p>
+                    {msg.role === 'user' ? (
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    ) : msg.roadmap && phase === 'ready' ? (
+                      <div className="space-y-3">
+                        <RoadmapGraph roadmap={msg.roadmap} />
+                        <RawReply content={msg.content} />
+                      </div>
+                    ) : phase === 'invalid' ? (
+                      // A settled reply that is not a graph keeps its readable
+                      // text fallback; the amber hint lives in the footer.
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    ) : phase === 'error' ? (
+                      <div className="space-y-2">
+                        <StreamingStatus phase="error" />
+                        {msg.content ? <RawReply content={msg.content} /> : null}
+                      </div>
+                    ) : isStreamProgressPhase(phase) ? (
+                      <div className="space-y-2">
+                        <StreamingStatus phase={phase} />
+                        {/* Partial JSON is only inspectable, never rendered live. */}
+                        {phase === 'stopped' && msg.content ? (
+                          <RawReply content={msg.content} />
+                        ) : null}
+                      </div>
+                    ) : (
+                      // Ready always carries a roadmap; keep a text fallback for
+                      // any unexpected combination instead of a blank bubble.
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
         </div>
@@ -242,21 +292,6 @@ export default function App() {
                 {t('composer.unconfiguredSettings')}
               </button>{' '}
               {t('composer.unconfiguredSuffix')}
-            </p>
-          )}
-          {loading && (
-            <p data-testid="composer-status" className="mt-2 text-sm text-fg-muted">
-              {t('status.waiting', { provider: providerLabel })}
-            </p>
-          )}
-          {streaming && !loading && (
-            <p data-testid="composer-status" className="mt-2 text-sm text-fg-muted">
-              {t('status.streaming')}
-            </p>
-          )}
-          {status === 'stopped' && (
-            <p data-testid="composer-status" className="mt-2 text-sm text-fg-muted">
-              {t('status.stopped')}
             </p>
           )}
           {roadmap && (

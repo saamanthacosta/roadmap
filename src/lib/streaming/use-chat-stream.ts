@@ -46,6 +46,12 @@ export interface RoadmapChatMessage extends ChatMessage {
   roadmap?: Roadmap
   /** Why this turn's text could not be parsed as a roadmap. */
   roadmapError?: string
+  /**
+   * UI-only terminal state for this turn. The hook's global `status` resets on
+   * the next `send`, so each settled turn remembers how it ended (stopped,
+   * error or done) to keep its compact presentation across follow-ups.
+   */
+  streamStatus?: ChatStreamStatus
 }
 
 export interface UseChatStream {
@@ -53,7 +59,7 @@ export interface UseChatStream {
    * Full conversation: prior user/assistant turns plus the in-flight assistant
    * turn. While a response streams, the last message is the assistant reply and
    * its `content` grows token-by-token. Each settled assistant turn carries its
-   * own `roadmap` / `roadmapError`.
+   * own `roadmap` / `roadmapError` and terminal `streamStatus`.
    */
   messages: RoadmapChatMessage[]
   /** Engine status: `idle` · `streaming` · `stopped` · `done` · `error`. */
@@ -88,10 +94,12 @@ export function toProviderConfig(settings: LlmSettings): ProviderConfig {
  *
  * `send` reserves an empty assistant placeholder as the last message; this grows
  * its `content` to the accumulated text so the reply renders token-by-token
- * instead of appearing only once the stream settles. Terminal updates that kept
- * no text (aborted or failed before the first token) drop the placeholder so
- * history stays clean, and messages that would not change are returned as-is so
- * React can skip the re-render.
+ * instead of appearing only once the stream settles. Each update also records
+ * the turn's `streamStatus` so a settled turn keeps its terminal presentation
+ * after a follow-up. Terminal updates that kept no text (aborted or failed
+ * before the first token) drop the placeholder so history stays clean, and
+ * messages that would not change are returned as-is so React can skip the
+ * re-render.
  */
 export function applyStreamUpdate(
   messages: RoadmapChatMessage[],
@@ -102,12 +110,20 @@ export function applyStreamUpdate(
 
   if (state.text.length === 0) {
     const settled = state.status === 'done' || state.status === 'stopped' || state.status === 'error'
-    return settled ? messages.slice(0, -1) : messages
+    if (settled) return messages.slice(0, -1)
+    if (last.content === '' && last.streamStatus === state.status) return messages
+    const next = messages.slice()
+    next[next.length - 1] = { role: 'assistant', content: '', streamStatus: state.status }
+    return next
   }
 
-  if (last.content === state.text) return messages
+  if (last.content === state.text && last.streamStatus === state.status) return messages
   const next = messages.slice()
-  next[next.length - 1] = { role: 'assistant', content: state.text }
+  next[next.length - 1] = {
+    role: 'assistant',
+    content: state.text,
+    streamStatus: state.status,
+  }
   return next
 }
 
@@ -115,16 +131,18 @@ export function applyStreamUpdate(
  * Assemble the request messages for one turn.
  *
  * The visible history is mapped down to `{ role, content }` so UI-only fields
- * (`roadmap`, `roadmapError`) never reach a provider. The system prompt goes
- * first and only into the request. When there is no prompt and nothing to
- * strip, the history is returned untouched so React state cannot be mutated.
+ * (`roadmap`, `roadmapError`, `streamStatus`) never reach a provider. The system
+ * prompt goes first and only into the request. When there is no prompt and
+ * nothing to strip, the history is returned untouched so React state cannot be
+ * mutated.
  */
 export function buildRequestMessages(
   messages: RoadmapChatMessage[],
   systemPrompt?: string,
 ): ChatMessage[] {
   const hasUiFields = messages.some(
-    (message) => 'roadmap' in message || 'roadmapError' in message,
+    (message) =>
+      'roadmap' in message || 'roadmapError' in message || 'streamStatus' in message,
   )
   const prompt = systemPrompt?.trim() ? systemPrompt : undefined
 
@@ -162,8 +180,9 @@ export function finalizeRoadmap(
  *
  * The finalization lives on the message instead of on the hook, so a follow-up
  * `send` cannot erase an earlier graph. Turns that are not the trailing
- * assistant turn are never touched, and an unchanged result keeps the same
- * array reference so React can skip a render.
+ * assistant turn are never touched, and an unchanged result (including its
+ * terminal `streamStatus`) keeps the same array reference so React can skip a
+ * render.
  */
 export function applyRoadmapFinalization(
   messages: RoadmapChatMessage[],
@@ -175,7 +194,8 @@ export function applyRoadmapFinalization(
   const finalization = finalizeRoadmap(state)
   if (
     last.roadmap === finalization.roadmap &&
-    last.roadmapError === finalization.roadmapError
+    last.roadmapError === finalization.roadmapError &&
+    last.streamStatus === state.status
   ) {
     return messages
   }
@@ -184,6 +204,7 @@ export function applyRoadmapFinalization(
   next[next.length - 1] = {
     role: 'assistant',
     content: last.content,
+    streamStatus: state.status,
     ...finalization,
   }
   return next
