@@ -15,7 +15,7 @@
  * assistant turn that produced it, so every turn keeps its own roadmap.
  */
 import { useCallback, useRef, useState } from 'react'
-import type { ChatMessage, ProviderConfig, StopReason } from '../llm/types'
+import type { ChatMessage, ProviderConfig, ProviderErrorCode, StopReason } from '../llm/types'
 import { parseRoadmap } from '../roadmap/parse-roadmap'
 import type { Roadmap } from '../roadmap/types'
 import type { LlmSettings } from '../settings/llm-settings'
@@ -64,6 +64,8 @@ export interface UseChatStream {
   text: string
   /** Plain-language message, present only when `status === 'error'`. */
   error?: string
+  /** Machine-readable failure category, when the engine could derive one. */
+  errorCode?: ProviderErrorCode
   /** Normalized stop reason once the provider reported one. */
   stopReason?: StopReason
   /** Append a user turn and stream the reply. Blank input is ignored. */
@@ -202,6 +204,7 @@ export function useChatStream(
   const [status, setStatus] = useState<ChatStreamStatus>('idle')
   const [text, setText] = useState('')
   const [error, setError] = useState<string | undefined>(undefined)
+  const [errorCode, setErrorCode] = useState<ProviderErrorCode | undefined>(undefined)
   const [stopReason, setStopReason] = useState<StopReason | undefined>(undefined)
 
   // The active stream, so `stop()` can abort it, plus a synchronous in-flight
@@ -221,6 +224,7 @@ export function useChatStream(
       setMessages([...history, { role: 'assistant', content: '' }])
       setText('')
       setError(undefined)
+      setErrorCode(undefined)
       setStopReason(undefined)
       setStatus('streaming')
 
@@ -232,6 +236,7 @@ export function useChatStream(
           setText(state.text)
           setStatus(state.status)
           setError(state.error)
+          setErrorCode(state.errorCode)
           setStopReason(state.stopReason)
           // Grow the trailing assistant card in place on every coalesced flush,
           // so the reply is visible token-by-token while it streams.
@@ -246,6 +251,7 @@ export function useChatStream(
         setText(final.text)
         setStatus(final.status)
         setError(final.error)
+        setErrorCode(final.errorCode)
         setStopReason(final.stopReason)
         // Fold the settled text and its roadmap onto the assistant turn that
         // produced them. Prior turns keep their own graph.
@@ -267,6 +273,7 @@ export function useChatStream(
     streaming: status === 'streaming',
     text,
     error,
+    errorCode,
     stopReason,
     send,
     stop,

@@ -3,17 +3,26 @@ import AppHeader from './AppHeader'
 import RoadmapGraph from './RoadmapGraph'
 import SettingsModal from './SettingsModal'
 import { ROADMAP_SYSTEM_PROMPT } from '../lib/roadmap/prompt'
+import { useI18n } from '../lib/i18n/i18n-context'
+import { errorMessageKey } from '../lib/i18n/translate'
+import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { resolveProvider } from '../lib/settings/llm-settings'
 import { useLlmSettings } from '../lib/settings/use-llm-settings'
 import { useChatStream } from '../lib/streaming/use-chat-stream'
 
 /** Example topics offered before the first message; choosing one fills the composer. */
-const EXAMPLE_PROMPTS = ['Learn Rust', 'Pass AWS SAA', 'Understand Kubernetes', 'Study for IELTS']
+const EXAMPLE_KEYS: MessageKey[] = [
+  'examples.rust',
+  'examples.aws',
+  'examples.kubernetes',
+  'examples.ielts',
+]
 
 /** Distance from the bottom (px) that still counts as “following” the stream. */
 const STICK_THRESHOLD = 120
 
 export default function App() {
+  const { t } = useI18n()
   const [message, setMessage] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const {
@@ -26,9 +35,10 @@ export default function App() {
     externalUpdate,
     dismissExternalUpdate,
   } = useLlmSettings()
-  const { messages, streaming, text, status, error, send, stop } = useChatStream(settings, {
-    systemPrompt: ROADMAP_SYSTEM_PROMPT,
-  })
+  const { messages, streaming, text, status, error, errorCode, send, stop } = useChatStream(
+    settings,
+    { systemPrompt: ROADMAP_SYSTEM_PROMPT },
+  )
 
   // Auto-scroll follows new streamed content unless the user has scrolled up.
   const transcriptRef = useRef<HTMLElement | null>(null)
@@ -75,7 +85,7 @@ export default function App() {
   const loading = streaming && text === ''
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-gray-100">
+    <div className="flex h-dvh flex-col overflow-hidden bg-surface text-fg">
       <AppHeader onOpenSettings={() => setSettingsOpen(true)} />
 
       <main
@@ -91,25 +101,24 @@ export default function App() {
               className="flex flex-col items-center gap-4 py-16 text-center"
             >
               <div>
-                <p className="text-lg font-medium text-gray-900">
-                  Describe what you want to learn.
-                </p>
-                <p className="mt-1 text-sm text-gray-500">
-                  Pick an example to start, then send it when you are ready.
-                </p>
+                <p className="text-lg font-medium text-fg">{t('empty.heading')}</p>
+                <p className="mt-1 text-sm text-fg-muted">{t('empty.hint')}</p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
-                {EXAMPLE_PROMPTS.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    data-testid="example-prompt"
-                    onClick={() => setMessage(prompt)}
-                    className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 transition hover:border-blue-400 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-                  >
-                    {prompt}
-                  </button>
-                ))}
+                {EXAMPLE_KEYS.map((key) => {
+                  const prompt = t(key)
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-testid="example-prompt"
+                      onClick={() => setMessage(prompt)}
+                      className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 transition hover:border-blue-400 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-blue-500 dark:hover:text-blue-300 dark:focus-visible:outline-blue-400"
+                    >
+                      {prompt}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           ) : (
@@ -122,20 +131,24 @@ export default function App() {
                   className={
                     msg.role === 'user'
                       ? 'rounded-lg bg-blue-600 p-4 text-white shadow'
-                      : 'rounded-lg bg-white p-4 shadow'
+                      : 'rounded-lg bg-white p-4 shadow dark:bg-gray-900 dark:ring-1 dark:ring-gray-800'
                   }
                 >
-                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide opacity-70">
-                    {msg.role === 'user' ? 'You' : providerLabel}
+                  <p
+                    className={`mb-1 text-xs font-semibold uppercase tracking-wide ${
+                      msg.role === 'user' ? 'text-white' : 'text-fg-muted'
+                    }`}
+                  >
+                    {msg.role === 'user' ? t('chat.you') : providerLabel}
                   </p>
                   {msg.role === 'assistant' && msg.roadmap ? (
                     <div className="space-y-3">
                       <RoadmapGraph roadmap={msg.roadmap} />
-                      <details className="text-xs text-gray-500">
+                      <details className="text-xs text-fg-muted">
                         <summary className="cursor-pointer select-none font-medium">
-                          View raw reply
+                          {t('chat.viewRawReply')}
                         </summary>
-                        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-gray-700">
+                        <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-fg-body dark:bg-gray-950 dark:ring-1 dark:ring-gray-800">
                           {msg.content}
                         </pre>
                       </details>
@@ -143,7 +156,7 @@ export default function App() {
                   ) : msg.content ? (
                     <p className="whitespace-pre-wrap">{msg.content}</p>
                   ) : (
-                    <p className="text-gray-400">Thinking…</p>
+                    <p className="text-fg-muted">{t('chat.thinking')}</p>
                   )}
                 </div>
               ))}
@@ -152,7 +165,7 @@ export default function App() {
         </div>
       </main>
 
-      <footer className="shrink-0 border-t border-gray-200 bg-gray-100/95 backdrop-blur">
+      <footer className="shrink-0 border-t border-border bg-gray-100/95 backdrop-blur dark:bg-gray-950/95">
         <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
           <div className="flex gap-2">
             <input
@@ -160,76 +173,75 @@ export default function App() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={handleComposerKeyDown}
-              aria-label="Ask about your study topic"
-              className="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 px-4 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-              placeholder="Ask about your study topic..."
+              aria-label={t('composer.ariaLabel')}
+              className="h-10 min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-900 placeholder:text-gray-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder:text-gray-400 dark:focus-visible:outline-blue-400"
+              placeholder={t('composer.placeholder')}
             />
             <button
               type="button"
               data-testid="send-button"
               onClick={handleSend}
               disabled={!canSend}
-              className="h-10 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-10 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:outline-blue-400"
             >
-              Send
+              {t('composer.send')}
             </button>
             {streaming && (
               <button
                 type="button"
                 data-testid="stop-button"
                 onClick={stop}
-                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                className="h-10 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:focus-visible:outline-blue-400"
               >
-                Stop
+                {t('composer.stop')}
               </button>
             )}
           </div>
           {!isConfigured && (
-            <p className="mt-2 text-sm text-amber-700">
-              Add your {providerLabel} API key or proxy token in{' '}
+            <p className="mt-2 text-sm text-status-warning">
+              {t('composer.unconfiguredPrefix', { provider: providerLabel })}{' '}
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+                className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
               >
-                settings
+                {t('composer.unconfiguredSettings')}
               </button>{' '}
-              to enable Send.
+              {t('composer.unconfiguredSuffix')}
             </p>
           )}
           {loading && (
-            <p data-testid="composer-status" className="mt-2 text-sm text-gray-500">
-              Waiting for {providerLabel}…
+            <p data-testid="composer-status" className="mt-2 text-sm text-fg-muted">
+              {t('status.waiting', { provider: providerLabel })}
             </p>
           )}
           {streaming && !loading && (
-            <p data-testid="composer-status" className="mt-2 text-sm text-gray-500">
-              Streaming…
+            <p data-testid="composer-status" className="mt-2 text-sm text-fg-muted">
+              {t('status.streaming')}
             </p>
           )}
           {status === 'stopped' && (
-            <p data-testid="composer-status" className="mt-2 text-sm text-gray-500">
-              Stopped — partial reply kept.
+            <p data-testid="composer-status" className="mt-2 text-sm text-fg-muted">
+              {t('status.stopped')}
             </p>
           )}
           {roadmap && (
-            <p data-testid="roadmap-status" className="mt-2 text-sm text-emerald-700">
-              Roadmap parsed: {roadmap.nodes.length}{' '}
-              {roadmap.nodes.length === 1 ? 'step' : 'steps'}
+            <p data-testid="roadmap-status" className="mt-2 text-sm text-status-success">
+              {t('roadmap.parsed', { count: roadmap.nodes.length })}
             </p>
           )}
           {roadmapError && (
             <p
               data-testid="roadmap-status"
               title={roadmapError}
-              className="mt-2 text-sm text-amber-700"
+              className="mt-2 text-sm text-status-warning"
             >
-              Reply isn&apos;t a valid roadmap — showing as text.
+              {t('roadmap.invalid')}
             </p>
           )}
           {error && (
-            <p data-testid="composer-error" role="alert" className="mt-2 text-sm text-red-600">
-              {error}
+            <p data-testid="composer-error" role="alert" className="mt-2 text-sm text-status-danger">
+              {t(errorMessageKey(errorCode))}
             </p>
           )}
         </div>

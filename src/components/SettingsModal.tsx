@@ -9,6 +9,7 @@
  * never remounted.
  */
 import { useEffect, useId, useRef } from 'react'
+import { useI18n } from '../lib/i18n/i18n-context'
 import type { LlmSettings } from '../lib/settings/llm-settings'
 import SettingsPanel from './SettingsPanel'
 
@@ -40,6 +41,7 @@ export default function SettingsModal({
   externalUpdate,
   onDismissExternalUpdate,
 }: SettingsModalProps) {
+  const { t } = useI18n()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = `settings-title-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
@@ -62,19 +64,19 @@ export default function SettingsModal({
         // A click on the dialog itself (not its content) is a backdrop click.
         if (event.target === event.currentTarget) close()
       }}
-      className="max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] rounded-lg p-0 shadow-xl backdrop:bg-black/40"
+      className="max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] rounded-lg bg-surface-raised p-0 text-fg shadow-xl backdrop:bg-black/40 dark:backdrop:bg-black/70"
     >
       {open && (
         <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
-          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-200 p-4">
-            <h2 id={titleId} className="text-lg font-semibold text-gray-900">
-              AI settings
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border p-4">
+            <h2 id={titleId} className="text-lg font-semibold">
+              {t('settings.title')}
             </h2>
             <button
               type="button"
               onClick={close}
-              aria-label="Close settings"
-              className="shrink-0 rounded p-1 text-xl leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              aria-label={t('settings.close')}
+              className="shrink-0 rounded p-1 text-xl leading-none text-fg-muted hover:bg-gray-100 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-gray-800 dark:hover:text-gray-100 dark:focus-visible:outline-blue-400"
             >
               ×
             </button>

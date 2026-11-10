@@ -1,11 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-US">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Study Generator</title>
+    <script>
+      // Apply the stored theme before first paint so an explicit dark choice
+      // never flashes light. Inline and dependency-free on purpose; the
+      // `lang` attribute stays owned by the i18n provider.
+      ;(function () {
+        try {
+          var stored = window.localStorage.getItem('roadmap.theme.v1')
+          var mode = stored === 'light' || stored === 'dark' ? stored : 'system'
+          var systemDark =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches
+          var dark = mode === 'dark' || (mode === 'system' && systemDark)
+          var root = document.documentElement
+          if (dark) root.classList.add('dark')
+          root.style.colorScheme = dark ? 'dark' : 'light'
+        } catch (error) {
+          // Blocked storage or matchMedia: fall back to the light default.
+        }
+      })()
+    </script>
   </head>
-  <body class="min-h-screen bg-gray-100">
+  <body class="min-h-screen bg-surface text-fg">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -37,6 +37,12 @@ export interface ChatStreamState {
   stopReason?: StopReason
   /** Plain-language message, present only when `status === 'error'`. */
   error?: string
+  /**
+   * Machine-readable category for the failure, present when it can be derived
+   * from a `ProviderError` or a raw `TypeError`. Omitted for the generic
+   * failure so the UI can pick its own localized fallback.
+   */
+  errorCode?: ProviderErrorCode
 }
 
 /** Schedules a single coalesced flush. Defaults to `requestAnimationFrame`. */
@@ -83,6 +89,17 @@ export function toPlainLanguage(err: unknown): string {
   // A mid-stream body failure from `fetch` surfaces as a raw `TypeError`.
   if (err instanceof TypeError) return PLAIN_LANGUAGE.network
   return GENERIC_ERROR
+}
+
+/**
+ * Map any thrown value to a machine-readable code, or `undefined` when the
+ * failure is generic. The UI translates the code; the legacy `error` string is
+ * kept for callers that still render it directly.
+ */
+export function toErrorCode(err: unknown): ProviderErrorCode | undefined {
+  if (err instanceof ProviderError) return err.code
+  if (err instanceof TypeError) return 'network'
+  return undefined
 }
 
 /** Default scheduler: one flush per animation frame, with a non-browser fallback. */
@@ -176,7 +193,11 @@ export function createChatStream(options: ChatStreamOptions): ChatStream {
       // A mid-stream abort is a clean stop, not an error.
       if (controller.signal.aborted) return settle('stopped')
       // Keep the accumulated text so the caller can retry.
-      return settle('error', { error: toPlainLanguage(err) })
+      const errorCode = toErrorCode(err)
+      return settle('error', {
+        error: toPlainLanguage(err),
+        ...(errorCode ? { errorCode } : {}),
+      })
     }
   }
 

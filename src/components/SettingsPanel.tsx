@@ -15,6 +15,7 @@
  * user's edits.
  */
 import { useEffect, useMemo, useState } from 'react'
+import { useI18n } from '../lib/i18n/i18n-context'
 import { getProvider, listProviders } from '../lib/llm/registry'
 import {
   clearKey,
@@ -45,6 +46,7 @@ export default function SettingsPanel({
   externalUpdate,
   onDismissExternalUpdate,
 }: SettingsPanelProps) {
+  const { t } = useI18n()
   const providers = useMemo(() => listProviders(), [])
   const [draft, setDraft] = useState<LlmSettings>(settings)
   const [dirty, setDirty] = useState(false)
@@ -57,7 +59,8 @@ export default function SettingsPanel({
 
   const provider = getProvider(draft.providerId)
   const hasSavedKey = settings.apiKey.trim().length > 0
-  const inputClass = 'w-full rounded border border-gray-300 px-3 py-2 text-sm'
+  const inputClass =
+    'w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-400'
   const persistenceFailing = !storageAvailable || lastSavePersisted === false
 
   const updateDraft = (next: LlmSettings) => {
@@ -88,10 +91,9 @@ export default function SettingsPanel({
         <p
           data-testid="storage-notice"
           role="status"
-          className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+          className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
         >
-          Settings won&apos;t persist in this browser — storage is blocked or full. Your changes
-          still apply to this tab for now.
+          {t('settings.storageBlocked')}
         </p>
       )}
 
@@ -99,25 +101,23 @@ export default function SettingsPanel({
         <div
           data-testid="external-update-notice"
           role="status"
-          className="rounded border border-blue-300 bg-blue-50 px-3 py-2 text-xs text-blue-800"
+          className="rounded border border-blue-300 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-200"
         >
           <p>
-            {dirty
-              ? 'Settings changed in another tab. Your unsaved edits were kept — save to overwrite them, or close and reopen settings to use the new values.'
-              : 'Settings were updated from another tab.'}
+            {dirty ? t('settings.externalUpdateDirty') : t('settings.externalUpdate')}
           </p>
           <button
             type="button"
             onClick={onDismissExternalUpdate}
             className="mt-1 font-medium underline"
           >
-            Dismiss
+            {t('settings.dismiss')}
           </button>
         </div>
       )}
 
       <label className="block">
-        <span className="mb-1 block text-sm font-medium text-gray-700">Provider</span>
+        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.provider')}</span>
         <select
           value={draft.providerId}
           onChange={(e) => handleProviderChange(e.target.value)}
@@ -132,23 +132,23 @@ export default function SettingsPanel({
       </label>
 
       <div>
-        <span className="mb-1 block text-sm font-medium text-gray-700">
-          API key or proxy token
+        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          {t('settings.apiKey')}
         </span>
         {hasSavedKey ? (
           <div className="flex items-center gap-2">
             <code
               data-testid="masked-key"
-              className="rounded bg-gray-100 px-2 py-1 text-sm text-gray-700"
+              className="rounded bg-gray-100 px-2 py-1 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-200"
             >
               {maskKey(settings.apiKey)}
             </code>
             <button
               type="button"
               onClick={handleClearKey}
-              className="text-sm font-medium text-red-600 underline"
+              className="text-sm font-medium text-red-600 underline dark:text-red-400"
             >
-              Clear key
+              {t('settings.clearKey')}
             </button>
           </div>
         ) : (
@@ -158,8 +158,8 @@ export default function SettingsPanel({
             onChange={(e) => updateDraft({ ...draft, apiKey: e.target.value })}
             placeholder={
               provider.requiresApiKey
-                ? 'Paste your API key or proxy token'
-                : 'Proxy token (optional for direct local endpoints)'
+                ? t('settings.apiKeyPlaceholder')
+                : t('settings.proxyTokenPlaceholder')
             }
             autoComplete="off"
             className={inputClass}
@@ -168,7 +168,7 @@ export default function SettingsPanel({
       </div>
 
       <label className="block">
-        <span className="mb-1 block text-sm font-medium text-gray-700">Model</span>
+        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.model')}</span>
         <input
           type="text"
           value={draft.model}
@@ -178,7 +178,7 @@ export default function SettingsPanel({
       </label>
 
       <label className="block">
-        <span className="mb-1 block text-sm font-medium text-gray-700">Base URL</span>
+        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.baseUrl')}</span>
         <input
           type="text"
           value={draft.baseUrl}
@@ -186,25 +186,23 @@ export default function SettingsPanel({
           placeholder={provider.defaultBaseUrl}
           className={inputClass}
         />
-        <span className="mt-1 block text-xs text-gray-500">
-          Defaults to {provider.defaultBaseUrl}. To use the proxy, paste the function URL plus the
-          provider prefix — <code>/openai/v1</code>, <code>/anthropic/v1</code> or{' '}
-          <code>/compat/v1</code> — and paste the proxy token in the field above.
+        <span className="mt-1 block text-xs text-fg-muted">
+          {t('settings.baseUrlHelperPrefix', { baseUrl: provider.defaultBaseUrl })}
+          <code>/openai/v1</code>, <code>/anthropic/v1</code>
+          {t('settings.baseUrlHelperOr')}
+          <code>/compat/v1</code>
+          {t('settings.baseUrlHelperSuffix')}
         </span>
       </label>
 
-      <p className="text-xs text-gray-500">
-        Saved keys live in this browser only — they are stored in localStorage and sent only to
-        the Base URL above. With the proxy, that URL is yours and the provider key stays on the
-        server.
-      </p>
+      <p className="text-xs text-fg-muted">{t('settings.storageNote')}</p>
 
       <button
         type="button"
         onClick={handleSave}
         className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white"
       >
-        Save
+        {t('settings.save')}
       </button>
     </div>
   )

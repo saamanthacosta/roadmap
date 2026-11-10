@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ChatRequest, ProviderConfig } from '../llm/types'
-import { createChatStream, type ChatStreamState, type FrameScheduler } from './chat-stream'
+import { ProviderError, type ChatRequest, type ProviderConfig } from '../llm/types'
+import {
+  createChatStream,
+  toErrorCode,
+  type ChatStreamState,
+  type FrameScheduler,
+} from './chat-stream'
 
 const request: ChatRequest = { messages: [{ role: 'user', content: 'hi' }] }
 
@@ -220,10 +225,11 @@ describe('createChatStream — abort', () => {
 
 describe('createChatStream — error mapping', () => {
   it.each([
-    [401, 'check your api key'],
-    [429, 'rate limited'],
-    [500, 'provider returned an error'],
-  ])('maps HTTP %i to a plain-language message', async (status, needle) => {
+    [401, 'check your api key', 'auth'],
+    [429, 'rate limited', 'rate_limit'],
+    [400, 'rejected', 'bad_request'],
+    [500, 'provider returned an error', 'provider'],
+  ])('maps HTTP %i to a plain-language message and code', async (status, needle, code) => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('boom', { status })))
 
     const stream = createChatStream({
@@ -236,6 +242,7 @@ describe('createChatStream — error mapping', () => {
     const final = await stream.start()
     expect(final.status).toBe('error')
     expect(final.error?.toLowerCase()).toContain(needle)
+    expect(final.errorCode).toBe(code)
     expect(final.error).not.toMatch(/ProviderError|\.ts:|stack/i)
   })
 
@@ -262,6 +269,7 @@ describe('createChatStream — error mapping', () => {
     expect(final.status).toBe('error')
     expect(final.text).toBe('partial')
     expect(final.error?.toLowerCase()).toContain('network')
+    expect(final.errorCode).toBe('network')
   })
 
   it('maps an unknown provider id to a plain-language error, without a network call', async () => {
@@ -278,6 +286,7 @@ describe('createChatStream — error mapping', () => {
     const final = await stream.start()
     expect(final.status).toBe('error')
     expect(final.error).toBeDefined()
+    expect(final.errorCode).toBe('bad_request')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -326,5 +335,21 @@ describe('createChatStream — error mapping', () => {
 
     const final = await stream.start()
     expect(final).toMatchObject({ status: 'done', text: 'hi', stopReason: 'length' })
+  })
+})
+
+describe('toErrorCode', () => {
+  it('reads the code from a ProviderError', () => {
+    expect(toErrorCode(new ProviderError('auth', 'nope'))).toBe('auth')
+    expect(toErrorCode(new ProviderError('rate_limit', 'slow down'))).toBe('rate_limit')
+  })
+
+  it('maps a raw TypeError to network', () => {
+    expect(toErrorCode(new TypeError('fetch failed'))).toBe('network')
+  })
+
+  it('returns undefined for generic failures', () => {
+    expect(toErrorCode(new Error('boom'))).toBeUndefined()
+    expect(toErrorCode('boom')).toBeUndefined()
   })
 })
