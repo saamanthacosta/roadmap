@@ -10,48 +10,112 @@
  * back to the registry default when saved.
  *
  * Rendered as the body of `SettingsModal`, so it has no page-level card styling;
- * the modal unmounts it on close so draft edits never survive reopening.
+ * the modal unmounts it on close so draft edits never survive reopening. While
+ * the draft is dirty a cross-tab update is announced but never overwrites the
+ * user's edits.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { getProvider, listProviders } from '../lib/llm/registry'
-import { defaultSettingsFor, type LlmSettings } from '../lib/settings/llm-settings'
+import {
+  clearKey,
+  defaultSettingsFor,
+  maskKey,
+  type LlmSettings,
+} from '../lib/settings/llm-settings'
 
 export interface SettingsPanelProps {
   settings: LlmSettings
   onSave: (settings: LlmSettings) => void
   onClearKey: () => void
+  /** False when the browser blocks storage (e.g. private mode) or is full. */
+  storageAvailable: boolean
+  /** Whether the most recent save reached storage; null before the first save. */
+  lastSavePersisted: boolean | null
+  /** True when another tab changed the settings since the last local save. */
+  externalUpdate: boolean
+  onDismissExternalUpdate: () => void
 }
 
-/** Show only the last four characters of a stored key, e.g. `••••••••1234`. */
-export function maskKey(apiKey: string): string {
-  const trimmed = apiKey.trim()
-  if (!trimmed) return ''
-  const dots = '•'.repeat(Math.max(4, trimmed.length - 4))
-  return `${dots}${trimmed.slice(-4)}`
-}
-
-export default function SettingsPanel({ settings, onSave, onClearKey }: SettingsPanelProps) {
+export default function SettingsPanel({
+  settings,
+  onSave,
+  onClearKey,
+  storageAvailable,
+  lastSavePersisted,
+  externalUpdate,
+  onDismissExternalUpdate,
+}: SettingsPanelProps) {
   const providers = useMemo(() => listProviders(), [])
   const [draft, setDraft] = useState<LlmSettings>(settings)
+  const [dirty, setDirty] = useState(false)
 
-  // Re-sync the editable draft whenever the persisted settings change (e.g. after
-  // Save or Clear key), so the form never drifts from what is stored.
+  // Adopt persisted values only while the draft is clean, so an update from
+  // another tab can never silently replace unsaved edits.
   useEffect(() => {
-    setDraft(settings)
-  }, [settings])
+    if (!dirty) setDraft(settings)
+  }, [settings, dirty])
 
   const provider = getProvider(draft.providerId)
   const hasSavedKey = settings.apiKey.trim().length > 0
   const inputClass = 'w-full rounded border border-gray-300 px-3 py-2 text-sm'
+  const persistenceFailing = !storageAvailable || lastSavePersisted === false
+
+  const updateDraft = (next: LlmSettings) => {
+    setDraft(next)
+    setDirty(true)
+  }
 
   const handleProviderChange = (providerId: string) => {
     // Keys are per-provider: switching resets the key and loads the new
     // provider's registry defaults for model and base URL.
-    setDraft(defaultSettingsFor(providerId))
+    updateDraft(defaultSettingsFor(providerId))
+  }
+
+  const handleSave = () => {
+    setDirty(false)
+    onSave(draft)
+  }
+
+  const handleClearKey = () => {
+    // Persist immediately, but keep any other unsaved edits in the draft.
+    setDraft((current) => clearKey(current))
+    onClearKey()
   }
 
   return (
     <div className="space-y-3">
+      {persistenceFailing && (
+        <p
+          data-testid="storage-notice"
+          role="status"
+          className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+        >
+          Settings won&apos;t persist in this browser — storage is blocked or full. Your changes
+          still apply to this tab for now.
+        </p>
+      )}
+
+      {externalUpdate && (
+        <div
+          data-testid="external-update-notice"
+          role="status"
+          className="rounded border border-blue-300 bg-blue-50 px-3 py-2 text-xs text-blue-800"
+        >
+          <p>
+            {dirty
+              ? 'Settings changed in another tab. Your unsaved edits were kept — save to overwrite them, or close and reopen settings to use the new values.'
+              : 'Settings were updated from another tab.'}
+          </p>
+          <button
+            type="button"
+            onClick={onDismissExternalUpdate}
+            className="mt-1 font-medium underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <label className="block">
         <span className="mb-1 block text-sm font-medium text-gray-700">Provider</span>
         <select
@@ -81,7 +145,7 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
             </code>
             <button
               type="button"
-              onClick={onClearKey}
+              onClick={handleClearKey}
               className="text-sm font-medium text-red-600 underline"
             >
               Clear key
@@ -91,7 +155,7 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
           <input
             type="password"
             value={draft.apiKey}
-            onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
+            onChange={(e) => updateDraft({ ...draft, apiKey: e.target.value })}
             placeholder={
               provider.requiresApiKey
                 ? 'Paste your API key or proxy token'
@@ -108,7 +172,7 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
         <input
           type="text"
           value={draft.model}
-          onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+          onChange={(e) => updateDraft({ ...draft, model: e.target.value })}
           className={inputClass}
         />
       </label>
@@ -118,7 +182,7 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
         <input
           type="text"
           value={draft.baseUrl}
-          onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+          onChange={(e) => updateDraft({ ...draft, baseUrl: e.target.value })}
           placeholder={provider.defaultBaseUrl}
           className={inputClass}
         />
@@ -137,7 +201,7 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
 
       <button
         type="button"
-        onClick={() => onSave(draft)}
+        onClick={handleSave}
         className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white"
       >
         Save

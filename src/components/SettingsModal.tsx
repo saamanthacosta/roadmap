@@ -20,6 +20,13 @@ export interface SettingsModalProps {
   settings: LlmSettings
   onSave: (settings: LlmSettings) => void
   onClearKey: () => void
+  /** False when the browser blocks storage (e.g. private mode) or is full. */
+  storageAvailable: boolean
+  /** Whether the most recent save reached storage; null before the first save. */
+  lastSavePersisted: boolean | null
+  /** True when another tab changed the settings since the last local save. */
+  externalUpdate: boolean
+  onDismissExternalUpdate: () => void
 }
 
 export default function SettingsModal({
@@ -28,6 +35,10 @@ export default function SettingsModal({
   settings,
   onSave,
   onClearKey,
+  storageAvailable,
+  lastSavePersisted,
+  externalUpdate,
+  onDismissExternalUpdate,
 }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = `settings-title-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
@@ -69,7 +80,15 @@ export default function SettingsModal({
             </button>
           </div>
           <div className="min-h-0 overflow-y-auto p-4">
-            <SettingsPanel settings={settings} onSave={onSave} onClearKey={onClearKey} />
+            <SettingsPanel
+              settings={settings}
+              onSave={onSave}
+              onClearKey={onClearKey}
+              storageAvailable={storageAvailable}
+              lastSavePersisted={lastSavePersisted}
+              externalUpdate={externalUpdate}
+              onDismissExternalUpdate={onDismissExternalUpdate}
+            />
           </div>
         </div>
       )}

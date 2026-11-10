@@ -18,6 +18,9 @@ export const LLM_SETTINGS_STORAGE_KEY = 'roadmap.llm.settings.v1'
 /** Schema version stored alongside the settings so old payloads can be discarded. */
 export const LLM_SETTINGS_VERSION = 1
 
+/** Throwaway key used by the availability probe; always removed afterwards. */
+const STORAGE_PROBE_KEY = 'roadmap.llm.settings.probe'
+
 /** The typed settings object the UI edits and the store persists. */
 export interface LlmSettings {
   /** Registry id of the chosen provider, e.g. `openai`. */
@@ -85,6 +88,21 @@ export function clearKey(settings: LlmSettings): LlmSettings {
   return { ...settings, apiKey: '' }
 }
 
+/** Show only the last four characters of a stored key, e.g. `••••••••1234`. */
+export function maskKey(apiKey: string): string {
+  const trimmed = apiKey.trim()
+  if (!trimmed) return ''
+  const dots = '•'.repeat(Math.max(4, trimmed.length - 4))
+  return `${dots}${trimmed.slice(-4)}`
+}
+
+/** Result of a save: the normalized value plus whether it reached storage. */
+export interface SaveSettingsResult {
+  settings: LlmSettings
+  /** False when storage is absent, blocked or full; the value stays in memory. */
+  persisted: boolean
+}
+
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined
 }
@@ -121,6 +139,29 @@ function getStorage(): Storage | undefined {
 }
 
 /**
+ * Probe storage with a throwaway key to detect private-mode blocks and full
+ * quota before the UI offers to save. The probe key is always cleaned up.
+ */
+export function isStorageAvailable(): boolean {
+  const storage = getStorage()
+  if (!storage) return false
+
+  try {
+    storage.setItem(STORAGE_PROBE_KEY, '1')
+    const readable = storage.getItem(STORAGE_PROBE_KEY) === '1'
+    storage.removeItem(STORAGE_PROBE_KEY)
+    return readable
+  } catch {
+    try {
+      storage.removeItem(STORAGE_PROBE_KEY)
+    } catch {
+      // Nothing else we can safely do when storage itself is blocked.
+    }
+    return false
+  }
+}
+
+/**
  * Read the persisted settings, falling back to registry defaults for missing,
  * corrupt, unknown-version or unknown-provider content. Never throws.
  */
@@ -147,9 +188,10 @@ export function loadSettings(): LlmSettings {
 
 /**
  * Normalize and persist the settings to the versioned key, returning the value
- * that was written (or would have been). Never logs the key.
+ * that was written (or would have been) plus whether storage accepted it.
+ * Never logs the key.
  */
-export function saveSettings(settings: LlmSettings): LlmSettings {
+export function saveSettings(settings: LlmSettings): SaveSettingsResult {
   const normalized = normalizeSettings({
     version: LLM_SETTINGS_VERSION,
     providerId: settings.providerId,
@@ -159,15 +201,40 @@ export function saveSettings(settings: LlmSettings): LlmSettings {
   })
 
   const storage = getStorage()
-  if (storage) {
-    try {
-      storage.setItem(
-        LLM_SETTINGS_STORAGE_KEY,
-        JSON.stringify({ version: LLM_SETTINGS_VERSION, ...normalized }),
-      )
-    } catch {
-      // Storage may be full or blocked; the caller keeps the in-memory value.
-    }
+  if (!storage) return { settings: normalized, persisted: false }
+
+  try {
+    storage.setItem(
+      LLM_SETTINGS_STORAGE_KEY,
+      JSON.stringify({ version: LLM_SETTINGS_VERSION, ...normalized }),
+    )
+    return { settings: normalized, persisted: true }
+  } catch {
+    // Storage may be full or blocked; the caller keeps the in-memory value.
+    return { settings: normalized, persisted: false }
   }
-  return normalized
+}
+
+/** The minimal event-target surface needed for cross-tab subscription. */
+export interface SettingsStorageTarget {
+  addEventListener: (type: 'storage', listener: EventListener) => void
+  removeEventListener: (type: 'storage', listener: EventListener) => void
+}
+
+/**
+ * Subscribe to `storage` events for the settings key only. Fires `onChange`
+ * with the freshly loaded settings so a second tab can adopt them. Returns an
+ * unsubscribe function, safe to call from an effect cleanup.
+ */
+export function subscribeToSettingsStorage(
+  target: SettingsStorageTarget,
+  onChange: (settings: LlmSettings) => void,
+): () => void {
+  const listener: EventListener = (event) => {
+    if ((event as StorageEvent).key !== LLM_SETTINGS_STORAGE_KEY) return
+    onChange(loadSettings())
+  }
+
+  target.addEventListener('storage', listener)
+  return () => target.removeEventListener('storage', listener)
 }

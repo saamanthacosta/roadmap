@@ -5,13 +5,20 @@
  * persists, and a `clearKey` that drops the key and persists immediately. The
  * `isConfigured` flag respects `requiresApiKey`, so keyless local endpoints are
  * not blocked.
+ *
+ * Cross-tab: a `storage` event for the settings key adopts the other tab's
+ * value and raises `externalUpdate` so the UI can tell the user. A save in this
+ * tab clears that flag. `storageAvailable` is the proactive private-mode probe
+ * and `lastSavePersisted` reports whether the most recent save reached storage.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   clearKey,
   isConfigured as isSettingsConfigured,
+  isStorageAvailable,
   loadSettings,
   saveSettings,
+  subscribeToSettingsStorage,
   type LlmSettings,
 } from './llm-settings'
 
@@ -23,24 +30,64 @@ export interface UseLlmSettings {
   clearKey: () => void
   /** Whether Send may proceed for the current provider. */
   isConfigured: boolean
+  /** False when the browser blocks storage (e.g. private mode) or is full. */
+  storageAvailable: boolean
+  /** Whether the most recent save reached storage; null before the first save. */
+  lastSavePersisted: boolean | null
+  /** True when another tab changed the settings since the last local save. */
+  externalUpdate: boolean
+  /** Clear the cross-tab notice without changing the adopted settings. */
+  dismissExternalUpdate: () => void
 }
 
 export function useLlmSettings(): UseLlmSettings {
   const [settings, setSettings] = useState<LlmSettings>(loadSettings)
+  const [storageAvailable, setStorageAvailable] = useState<boolean>(() => isStorageAvailable())
+  const [lastSavePersisted, setLastSavePersisted] = useState<boolean | null>(null)
+  const [externalUpdate, setExternalUpdate] = useState(false)
 
-  const save = useCallback((next: LlmSettings) => {
-    setSettings(saveSettings(next))
+  useEffect(() => {
+    // Re-probe after mount so hydration/SSR never freezes a stale answer.
+    setStorageAvailable(isStorageAvailable())
+    if (typeof window === 'undefined') return
+
+    return subscribeToSettingsStorage(window, (next) => {
+      setSettings(next)
+      setExternalUpdate(true)
+    })
   }, [])
+
+  const applySave = useCallback((next: LlmSettings) => {
+    const result = saveSettings(next)
+    setSettings(result.settings)
+    setLastSavePersisted(result.persisted)
+    setStorageAvailable(isStorageAvailable())
+    // Saving here supersedes any pending "changed elsewhere" notice.
+    setExternalUpdate(false)
+  }, [])
+
+  const save = useCallback(
+    (next: LlmSettings) => {
+      applySave(next)
+    },
+    [applySave],
+  )
 
   const clearKeyAction = useCallback(() => {
-    setSettings((current) => saveSettings(clearKey(current)))
-  }, [])
+    applySave(clearKey(settings))
+  }, [applySave, settings])
+
+  const dismissExternalUpdate = useCallback(() => setExternalUpdate(false), [])
 
   return {
     settings,
     save,
     clearKey: clearKeyAction,
     isConfigured: isSettingsConfigured(settings),
+    storageAvailable,
+    lastSavePersisted,
+    externalUpdate,
+    dismissExternalUpdate,
   }
 }
 

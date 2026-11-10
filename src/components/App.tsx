@@ -16,7 +16,16 @@ const STICK_THRESHOLD = 120
 export default function App() {
   const [message, setMessage] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const { settings, save, clearKey, isConfigured } = useLlmSettings()
+  const {
+    settings,
+    save,
+    clearKey,
+    isConfigured,
+    storageAvailable,
+    lastSavePersisted,
+    externalUpdate,
+    dismissExternalUpdate,
+  } = useLlmSettings()
   const { messages, streaming, text, status, error, send, stop } = useChatStream(settings, {
     systemPrompt: ROADMAP_SYSTEM_PROMPT,
   })
@@ -228,10 +237,17 @@ export default function App() {
 
       <SettingsModal
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => {
+          setSettingsOpen(false)
+          dismissExternalUpdate()
+        }}
         settings={settings}
         onSave={save}
         onClearKey={clearKey}
+        storageAvailable={storageAvailable}
+        lastSavePersisted={lastSavePersisted}
+        externalUpdate={externalUpdate}
+        onDismissExternalUpdate={dismissExternalUpdate}
       />
     </div>
   )
