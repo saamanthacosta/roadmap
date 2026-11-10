@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
+import AppHeader from './AppHeader'
 import RoadmapGraph from './RoadmapGraph'
-import SettingsPanel from './SettingsPanel'
+import SettingsModal from './SettingsModal'
 import { ROADMAP_SYSTEM_PROMPT } from '../lib/roadmap/prompt'
 import { resolveProvider } from '../lib/settings/llm-settings'
 import { useLlmSettings } from '../lib/settings/use-llm-settings'
@@ -14,6 +15,7 @@ const STICK_THRESHOLD = 120
 
 export default function App() {
   const [message, setMessage] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const { settings, save, clearKey, isConfigured } = useLlmSettings()
   const { messages, streaming, text, status, error, send, stop } = useChatStream(settings, {
     systemPrompt: ROADMAP_SYSTEM_PROMPT,
@@ -65,11 +67,7 @@ export default function App() {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-gray-100">
-      <header className="shrink-0 px-4 pb-2 pt-4 sm:px-6">
-        <div className="mx-auto w-full max-w-5xl">
-          <h1 className="text-center text-2xl font-bold">Study Roadmap Generator</h1>
-        </div>
-      </header>
+      <AppHeader onOpenSettings={() => setSettingsOpen(true)} />
 
       <main
         ref={transcriptRef}
@@ -78,8 +76,6 @@ export default function App() {
         className="min-h-0 flex-1 overflow-y-auto"
       >
         <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
-          <SettingsPanel settings={settings} onSave={save} onClearKey={clearKey} />
-
           {messages.length === 0 ? (
             <div
               data-testid="empty-state"
@@ -181,7 +177,15 @@ export default function App() {
           </div>
           {!isConfigured && (
             <p className="mt-2 text-sm text-amber-700">
-              Add your {providerLabel} API key or proxy token in Settings to enable Send.
+              Add your {providerLabel} API key or proxy token in{' '}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+              >
+                settings
+              </button>{' '}
+              to enable Send.
             </p>
           )}
           {loading && (
@@ -221,6 +225,14 @@ export default function App() {
           )}
         </div>
       </footer>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onSave={save}
+        onClearKey={clearKey}
+      />
     </div>
   )
 }

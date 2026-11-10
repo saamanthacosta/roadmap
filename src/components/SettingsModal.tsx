@@ -1,0 +1,78 @@
+/**
+ * AI settings modal.
+ *
+ * Uses the native `<dialog>` element, mirroring `RoadmapNodeDialog`: `showModal()`
+ * gives an inert backdrop, Escape-to-close and focus restoration to the gear
+ * button for free. The panel content only renders while the dialog is open, so
+ * unsaved draft edits are discarded on close and reopening shows persisted
+ * settings. The dialog itself stays mounted so `App` (and the chat stream) is
+ * never remounted.
+ */
+import { useEffect, useId, useRef } from 'react'
+import type { LlmSettings } from '../lib/settings/llm-settings'
+import SettingsPanel from './SettingsPanel'
+
+export interface SettingsModalProps {
+  /** Whether the dialog is open. */
+  open: boolean
+  /** Called after the dialog closes, however it was dismissed. */
+  onClose: () => void
+  settings: LlmSettings
+  onSave: (settings: LlmSettings) => void
+  onClearKey: () => void
+}
+
+export default function SettingsModal({
+  open,
+  onClose,
+  settings,
+  onSave,
+  onClearKey,
+}: SettingsModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleId = `settings-title-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    if (open && !dialog.open) dialog.showModal()
+    else if (!open && dialog.open) dialog.close()
+  }, [open])
+
+  const close = () => dialogRef.current?.close()
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(event) => {
+        // A click on the dialog itself (not its content) is a backdrop click.
+        if (event.target === event.currentTarget) close()
+      }}
+      className="max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] rounded-lg p-0 shadow-xl backdrop:bg-black/40"
+    >
+      {open && (
+        <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-gray-200 p-4">
+            <h2 id={titleId} className="text-lg font-semibold text-gray-900">
+              AI settings
+            </h2>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close settings"
+              className="shrink-0 rounded p-1 text-xl leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+            >
+              ×
+            </button>
+          </div>
+          <div className="min-h-0 overflow-y-auto p-4">
+            <SettingsPanel settings={settings} onSave={onSave} onClearKey={onClearKey} />
+          </div>
+        </div>
+      )}
+    </dialog>
+  )
+}

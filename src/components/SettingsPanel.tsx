@@ -8,6 +8,9 @@
  * DOM). The base URL field is exposed for every provider, so OpenAI and
  * Anthropic can be pointed at the optional Lambda proxy; an empty value falls
  * back to the registry default when saved.
+ *
+ * Rendered as the body of `SettingsModal`, so it has no page-level card styling;
+ * the modal unmounts it on close so draft edits never survive reopening.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { getProvider, listProviders } from '../lib/llm/registry'
@@ -48,101 +51,97 @@ export default function SettingsPanel({ settings, onSave, onClearKey }: Settings
   }
 
   return (
-    <section className="mb-6 rounded-lg bg-white p-4 shadow">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Settings</h2>
-
-      <div className="space-y-3">
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium text-gray-700">Provider</span>
-          <select
-            value={draft.providerId}
-            onChange={(e) => handleProviderChange(e.target.value)}
-            className={inputClass}
-          >
-            {providers.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div>
-          <span className="mb-1 block text-sm font-medium text-gray-700">
-            API key or proxy token
-          </span>
-          {hasSavedKey ? (
-            <div className="flex items-center gap-2">
-              <code
-                data-testid="masked-key"
-                className="rounded bg-gray-100 px-2 py-1 text-sm text-gray-700"
-              >
-                {maskKey(settings.apiKey)}
-              </code>
-              <button
-                type="button"
-                onClick={onClearKey}
-                className="text-sm font-medium text-red-600 underline"
-              >
-                Clear key
-              </button>
-            </div>
-          ) : (
-            <input
-              type="password"
-              value={draft.apiKey}
-              onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
-              placeholder={
-                provider.requiresApiKey
-                  ? 'Paste your API key or proxy token'
-                  : 'Proxy token (optional for direct local endpoints)'
-              }
-              autoComplete="off"
-              className={inputClass}
-            />
-          )}
-        </div>
-
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium text-gray-700">Model</span>
-          <input
-            type="text"
-            value={draft.model}
-            onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-            className={inputClass}
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium text-gray-700">Base URL</span>
-          <input
-            type="text"
-            value={draft.baseUrl}
-            onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-            placeholder={provider.defaultBaseUrl}
-            className={inputClass}
-          />
-          <span className="mt-1 block text-xs text-gray-500">
-            Defaults to {provider.defaultBaseUrl}. To use the proxy, paste the function URL plus the
-            provider prefix — <code>/openai/v1</code>, <code>/anthropic/v1</code> or{' '}
-            <code>/compat/v1</code> — and paste the proxy token in the field above.
-          </span>
-        </label>
-
-        <p className="text-xs text-gray-500">
-          Saved keys live in this browser only — they are stored in localStorage and sent only to
-          the Base URL above. With the proxy, that URL is yours and the provider key stays on the
-          server.
-        </p>
-
-        <button
-          type="button"
-          onClick={() => onSave(draft)}
-          className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white"
+    <div className="space-y-3">
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-gray-700">Provider</span>
+        <select
+          value={draft.providerId}
+          onChange={(e) => handleProviderChange(e.target.value)}
+          className={inputClass}
         >
-          Save
-        </button>
+          {providers.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <div>
+        <span className="mb-1 block text-sm font-medium text-gray-700">
+          API key or proxy token
+        </span>
+        {hasSavedKey ? (
+          <div className="flex items-center gap-2">
+            <code
+              data-testid="masked-key"
+              className="rounded bg-gray-100 px-2 py-1 text-sm text-gray-700"
+            >
+              {maskKey(settings.apiKey)}
+            </code>
+            <button
+              type="button"
+              onClick={onClearKey}
+              className="text-sm font-medium text-red-600 underline"
+            >
+              Clear key
+            </button>
+          </div>
+        ) : (
+          <input
+            type="password"
+            value={draft.apiKey}
+            onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })}
+            placeholder={
+              provider.requiresApiKey
+                ? 'Paste your API key or proxy token'
+                : 'Proxy token (optional for direct local endpoints)'
+            }
+            autoComplete="off"
+            className={inputClass}
+          />
+        )}
       </div>
-    </section>
+
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-gray-700">Model</span>
+        <input
+          type="text"
+          value={draft.model}
+          onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+          className={inputClass}
+        />
+      </label>
+
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-gray-700">Base URL</span>
+        <input
+          type="text"
+          value={draft.baseUrl}
+          onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+          placeholder={provider.defaultBaseUrl}
+          className={inputClass}
+        />
+        <span className="mt-1 block text-xs text-gray-500">
+          Defaults to {provider.defaultBaseUrl}. To use the proxy, paste the function URL plus the
+          provider prefix — <code>/openai/v1</code>, <code>/anthropic/v1</code> or{' '}
+          <code>/compat/v1</code> — and paste the proxy token in the field above.
+        </span>
+      </label>
+
+      <p className="text-xs text-gray-500">
+        Saved keys live in this browser only — they are stored in localStorage and sent only to
+        the Base URL above. With the proxy, that URL is yours and the provider key stays on the
+        server.
+      </p>
+
+      <button
+        type="button"
+        onClick={() => onSave(draft)}
+        className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white"
+      >
+        Save
+      </button>
+    </div>
   )
 }
