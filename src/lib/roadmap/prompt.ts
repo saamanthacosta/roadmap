@@ -32,7 +32,7 @@ Schema:
 Rules:
 - Cover the topic as 5 to 12 ordered nodes, from foundations to advanced material.
 - Every node "id" is unique and kebab-case: lowercase letters, digits and single hyphens (for example "python-basics").
-- "prerequisites" lists only ids defined in this same roadmap, and never the node's own id. Use an empty array for nodes that can come first.
+- "prerequisites" lists only direct prerequisites, using ids defined in this same roadmap and never the node's own id. Never repeat an ancestor that is already required through another prerequisite in the same list. Use an empty array for nodes that can come first.
 - The roadmap must be acyclic: following prerequisites must never loop back to a node already visited.
 - "difficulty" is exactly one of: "beginner", "intermediate", "advanced".
 - "duration" is free text, for example "45 minutes", "2 hours", "3 days" or "1 week".

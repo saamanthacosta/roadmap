@@ -74,7 +74,10 @@ export interface RoadmapEdge {
  * Derive graph edges from node prerequisites (`prerequisite → node`).
  *
  * Duplicate prerequisite entries collapse to one edge so a sloppy payload
- * cannot draw the same arrow twice.
+ * cannot draw the same arrow twice. This is the complete prerequisite list: the
+ * layout may reduce the set it renders (an edge already implied by another path
+ * is not drawn), but the payload and the details dialog keep every direct
+ * prerequisite.
  */
 export function roadmapEdges(roadmap: Roadmap): RoadmapEdge[] {
   const seen = new Set<string>()

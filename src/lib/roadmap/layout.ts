@@ -11,6 +11,11 @@
  * Input is assumed to have passed `parseRoadmap()` (unique ids, existing
  * prerequisites, acyclic). The functions below are still defensive: unknown
  * prerequisite ids are ignored and a cycle cannot cause an infinite loop.
+ *
+ * The rendered connector set is reduced: an edge is suppressed when another
+ * directed path already connects the same two cards, so the graph shows the
+ * minimum arrows that preserve reachability. Levels are still assigned from the
+ * full prerequisite list, so suppressing an arrow never moves a card.
  */
 import { roadmapEdges, type Roadmap, type RoadmapEdge, type RoadmapNode } from './types'
 
@@ -24,9 +29,9 @@ export const HORIZONTAL_GAP = 32
 export const VERTICAL_GAP = 64
 /** Distance between a card corner and its outermost connector port. */
 export const PORT_INSET = 24
-/** Horizontal spacing between the side channels used by multi-level edges. */
+/** Horizontal spacing between stacked lanes in a corridor or outer gutter. */
 export const LANE_SPACING = 12
-/** Width of the side margin reserved for multi-level routing channels. */
+/** Width of the outer-gutter fallback used when no corridor is free. */
 export const ROUTING_GUTTER = 24
 
 /** One node placed on the canvas. */
@@ -54,21 +59,27 @@ export interface RoadmapRoutePoint {
  *
  * `points` is the full polyline, starting on the source card's bottom edge and
  * ending on the target card's top edge. Adjacent levels route through a lane in
- * the inter-level gutter; edges spanning two or more levels detour through a
- * side channel so they never pass under an unrelated card.
+ * the inter-level gutter; edges spanning two or more levels detour through the
+ * nearest free vertical corridor so they never pass under an unrelated card.
  */
 export interface RoadmapEdgeRoute {
   from: string
   to: string
   points: RoadmapRoutePoint[]
-  /** True when the edge spans more than one level and uses a side channel. */
+  /** True when the edge spans more than one level and uses a vertical corridor. */
   multiLevel: boolean
 }
 
 /** A fully positioned roadmap: nodes, derived edges, routes and the canvas size. */
 export interface RoadmapLayout {
   nodes: RoadmapLayoutNode[]
-  /** Same edges as `roadmapEdges()`, restricted to ids present in the roadmap. */
+  /**
+   * Full prerequisite list (`roadmapEdges()` restricted to known ids), used for
+   * level assignment. The graph's details dialog still reads the payload, so no
+   * direct prerequisite is lost when its arrow is suppressed.
+   */
+  allEdges: RoadmapEdge[]
+  /** Renderable edges: `allEdges` minus edges implied by another path. */
   edges: RoadmapEdge[]
   /** One routed connector per edge, in the same order as `edges`. */
   routes: RoadmapEdgeRoute[]
@@ -145,12 +156,59 @@ function portOffsets(count: number): number[] {
 }
 
 /**
- * Assign ports and orthogonal routes to the deduplicated edge list.
+ * Drop every edge that another directed path already implies.
+ *
+ * For each candidate `u → v`, a breadth-first walk runs from `u` while skipping
+ * only that edge. If `v` is still reachable, the direct edge adds no information
+ * and is suppressed; otherwise it stays. The walk carries a visited set, so a
+ * defensive cycle terminates and no edge disappears merely because of the
+ * cycle. On a DAG this is the transitive reduction and is idempotent.
+ */
+function reduceEdges(nodes: RoadmapLayoutNode[], edges: RoadmapEdge[]): RoadmapEdge[] {
+  const known = new Set(nodes.map((entry) => entry.id))
+  const adjacency = new Map<string, number[]>()
+
+  edges.forEach((edge, index) => {
+    if (!known.has(edge.from) || !known.has(edge.to)) return
+    const list = adjacency.get(edge.from)
+    if (list) list.push(index)
+    else adjacency.set(edge.from, [index])
+  })
+
+  const hasAlternatePath = (index: number): boolean => {
+    const edge = edges[index]
+    if (!known.has(edge.from) || !known.has(edge.to)) return false
+
+    const visited = new Set<string>([edge.from])
+    const queue = [edge.from]
+
+    while (queue.length > 0) {
+      const current = queue.shift()!
+      for (const nextIndex of adjacency.get(current) ?? []) {
+        // Ignore the candidate itself: only another path counts as implied.
+        if (nextIndex === index) continue
+        const next = edges[nextIndex].to
+        if (next === edge.to) return true
+        if (visited.has(next)) continue
+        visited.add(next)
+        queue.push(next)
+      }
+    }
+
+    return false
+  }
+
+  return edges.filter((_, index) => !hasAlternatePath(index))
+}
+
+/**
+ * Assign ports and orthogonal routes to the reduced edge list.
  *
  * Ports are ordered by the opposite endpoint's x position, which keeps short
  * edges from crossing near the cards. Every edge gets a lane inside the gutter
- * it crosses; multi-level edges additionally get a dedicated side channel in
- * the right margin, so their vertical run stays outside every card rectangle.
+ * it crosses; a multi-level edge additionally gets a column of the nearest free
+ * vertical corridor (a gap between card columns) so its vertical run stays
+ * outside every card rectangle without widening the canvas.
  */
 function routeEdges(
   nodes: RoadmapLayoutNode[],
@@ -254,19 +312,114 @@ function routeEdges(
     })
   }
 
+  // Vertical corridors are the free gaps between card columns (including the
+  // margins at both ends of a row). Candidate centres are gathered per level;
+  // a candidate that would cross a card over the route's vertical span is
+  // rejected. Corridor routes stay inside `cardAreaWidth`, so only an
+  // outer-gutter fallback widens the canvas.
+  const cardsByLevel = new Map<number, RoadmapLayoutNode[]>()
+  for (const entry of nodes) {
+    const row = cardsByLevel.get(entry.level)
+    if (row) row.push(entry)
+    else cardsByLevel.set(entry.level, [entry])
+  }
+  for (const row of cardsByLevel.values()) row.sort((a, b) => a.x - b.x)
+
+  const gapCentres = (fromLevel: number, toLevel: number): number[] => {
+    const centres = new Set<number>()
+    const addGap = (left: number, right: number): void => {
+      if (right - left <= 0) return
+      centres.add((left + right) / 2)
+    }
+
+    for (let level = fromLevel; level <= toLevel; level += 1) {
+      const row = cardsByLevel.get(level)
+      if (!row || row.length === 0) continue
+      addGap(0, row[0].x)
+      for (let position = 0; position < row.length - 1; position += 1) {
+        addGap(row[position].x + row[position].width, row[position + 1].x)
+      }
+      const last = row[row.length - 1]
+      addGap(last.x + last.width, cardAreaWidth)
+    }
+
+    return [...centres]
+  }
+
+  const laneOffsets = [0]
+  for (let step = 1; step <= nodes.length; step += 1) {
+    laneOffsets.push(-step * LANE_SPACING, step * LANE_SPACING)
+  }
+
+  const crossesCard = (
+    x: number,
+    top: number,
+    bottom: number,
+    fromId: string,
+    toId: string,
+  ): boolean =>
+    nodes.some(
+      (card) =>
+        card.id !== fromId &&
+        card.id !== toId &&
+        card.x < x &&
+        x < card.x + card.width &&
+        card.y < bottom &&
+        card.y + card.height > top,
+    )
+
   const channelX = new Map<number, number>()
+  const usedCorridorX = new Set<number>()
+  let outerLaneCount = 0
+
   edges.forEach((edge, index) => {
     const from = placed.get(edge.from)!
     const to = placed.get(edge.to)!
     if (to.level - from.level < 2) return
-    channelX.set(index, cardAreaWidth + ROUTING_GUTTER + channelX.size * LANE_SPACING)
+
+    const outY = laneY.get(`${from.level}:${index}`)!
+    const inY = laneY.get(`${to.level - 1}:${index}`)!
+    const top = Math.min(outY, inY)
+    const bottom = Math.max(outY, inY)
+
+    const candidates = gapCentres(from.level, to.level)
+      .map((x) => ({
+        x,
+        score: Math.abs(sourcePortX[index] - x) + Math.abs(targetPortX[index] - x),
+        sourceDistance: Math.abs(sourcePortX[index] - x),
+      }))
+      .sort(
+        (a, b) =>
+          a.score - b.score || a.sourceDistance - b.sourceDistance || a.x - b.x,
+      )
+
+    let channel: number | undefined
+    for (const candidate of candidates) {
+      for (const offset of laneOffsets) {
+        const x = candidate.x + offset
+        if (x < 0 || x > cardAreaWidth) continue
+        if (usedCorridorX.has(x)) continue
+        if (crossesCard(x, top, bottom, edge.from, edge.to)) continue
+        channel = x
+        break
+      }
+      if (channel !== undefined) break
+    }
+
+    if (channel === undefined) {
+      channel = cardAreaWidth + ROUTING_GUTTER + outerLaneCount * LANE_SPACING
+      outerLaneCount += 1
+    } else {
+      usedCorridorX.add(channel)
+    }
+
+    channelX.set(index, channel)
   })
 
-  const channelCount = channelX.size
   const width =
-    channelCount === 0
+    outerLaneCount === 0
       ? cardAreaWidth
-      : cardAreaWidth + 2 * ROUTING_GUTTER + (channelCount - 1) * LANE_SPACING
+      : cardAreaWidth + 2 * ROUTING_GUTTER + (outerLaneCount - 1) * LANE_SPACING
 
   const routes = edges.map((edge, index): RoadmapEdgeRoute => {
     const from = placed.get(edge.from)!
@@ -318,22 +471,23 @@ function routeEdges(
 /**
  * Lay a validated roadmap out as a top-down layered DAG.
  *
- * Nodes keep `roadmap.nodes` order within their level, every level is centred
- * on the widest one, `edges` is the deduplicated `roadmapEdges()` list, and
- * `routes` holds one orthogonal connector per edge with its own card ports.
+ * Nodes keep `roadmap.nodes` order within their level and every level is
+ * centred on the widest one. `allEdges` is the deduplicated `roadmapEdges()`
+ * list used for levels; `edges` is its transitive reduction and `routes` holds
+ * one orthogonal connector per reduced edge with its own card ports.
  */
 export function layoutRoadmap(roadmap: Roadmap): RoadmapLayout {
-  const edges = roadmapEdges(roadmap).filter(
+  const allEdges = roadmapEdges(roadmap).filter(
     (edge) =>
       roadmap.nodes.some((node) => node.id === edge.from) &&
       roadmap.nodes.some((node) => node.id === edge.to),
   )
 
   if (roadmap.nodes.length === 0) {
-    return { nodes: [], edges: [], routes: [], width: 0, height: 0 }
+    return { nodes: [], allEdges: [], edges: [], routes: [], width: 0, height: 0 }
   }
 
-  const levels = assignLevels(roadmap, edges)
+  const levels = assignLevels(roadmap, allEdges)
   const byLevel = new Map<number, RoadmapNode[]>()
 
   for (const node of roadmap.nodes) {
@@ -373,7 +527,8 @@ export function layoutRoadmap(roadmap: Roadmap): RoadmapLayout {
 
   const levelCount = orderedLevels.length
   const height = levelCount * CARD_HEIGHT + Math.max(0, levelCount - 1) * VERTICAL_GAP
+  const edges = reduceEdges(nodes, allEdges)
   const { routes, width } = routeEdges(nodes, edges, cardAreaWidth)
 
-  return { nodes, edges, routes, width, height }
+  return { nodes, allEdges, edges, routes, width, height }
 }

@@ -10,7 +10,7 @@ import {
   type RoadmapLayoutNode,
   type RoadmapRoutePoint,
 } from './layout'
-import type { Roadmap, RoadmapNode } from './types'
+import type { Roadmap, RoadmapEdge, RoadmapNode } from './types'
 
 const node = (
   id: string,
@@ -333,9 +333,10 @@ describe('layoutRoadmap — connector routes', () => {
     for (const route of layout.routes) expectRoutePorts(layout, route)
   })
 
-  it('routes a multi-level edge around every unrelated card', () => {
+  it('routes a genuine multi-level edge through a local corridor', () => {
+    // `a → c` is genuine: `a` has no path to `b`, so the edge is not implied.
     const layout = layoutRoadmap(
-      roadmap([node('a'), node('b', ['a']), node('c', ['a', 'b'])]),
+      roadmap([node('a'), node('x'), node('b', ['x']), node('c', ['a', 'b'])]),
     )
 
     const spanning = layout.routes.find((route) => route.from === 'a' && route.to === 'c')
@@ -343,7 +344,8 @@ describe('layoutRoadmap — connector routes', () => {
     expect(spanning!.multiLevel).toBe(true)
     // `b` sits between `a` and `c`; the long edge must not pass beneath it.
     expect(routeIntersectsCard(spanning!, byId(layout.nodes).get('b')!)).toBe(false)
-    expect(layout.width).toBeGreaterThan(CARD_WIDTH)
+    // The free side margin is enough, so the canvas must not grow a gutter.
+    expect(layout.width).toBe(2 * CARD_WIDTH + HORIZONTAL_GAP)
 
     for (const route of layout.routes) {
       for (const card of layout.nodes) {
@@ -351,6 +353,11 @@ describe('layoutRoadmap — connector routes', () => {
         expect(routeIntersectsCard(route, card)).toBe(false)
       }
       expectRoutePorts(layout, route)
+      // The arrow lands on the target's top edge from above.
+      const last = route.points[route.points.length - 1]
+      const beforeLast = route.points[route.points.length - 2]
+      expect(beforeLast.x).toBe(last.x)
+      expect(beforeLast.y).toBeLessThan(last.y)
     }
   })
 
@@ -399,5 +406,195 @@ describe('layoutRoadmap — connector routes', () => {
 
     expect(layout.routes).toHaveLength(layout.edges.length)
     for (const route of layout.routes) expectRoutePorts(layout, route)
+  })
+})
+
+/** Does a directed path connect `from` to `to` without using `skip`? */
+const hasAlternatePath = (edges: RoadmapEdge[], skip: RoadmapEdge): boolean => {
+  const adjacency = new Map<string, string[]>()
+  for (const edge of edges) {
+    if (edge === skip) continue
+    const list = adjacency.get(edge.from)
+    if (list) list.push(edge.to)
+    else adjacency.set(edge.from, [edge.to])
+  }
+
+  const visited = new Set<string>([skip.from])
+  const queue = [skip.from]
+  while (queue.length > 0) {
+    const current = queue.shift()!
+    for (const next of adjacency.get(current) ?? []) {
+      if (next === skip.to) return true
+      if (visited.has(next)) continue
+      visited.add(next)
+      queue.push(next)
+    }
+  }
+  return false
+}
+
+/** Every rendered edge is essential and every suppressed edge was implied. */
+const expectEssentialEdges = (layout: RoadmapLayout): void => {
+  for (const edge of layout.edges) {
+    expect(hasAlternatePath(layout.allEdges, edge)).toBe(false)
+  }
+
+  for (const edge of layout.allEdges) {
+    const rendered = layout.edges.some(
+      (candidate) => candidate.from === edge.from && candidate.to === edge.to,
+    )
+    if (!rendered) expect(hasAlternatePath(layout.allEdges, edge)).toBe(true)
+  }
+}
+
+/** Ten cards from the report: 13 raw prerequisites, 3 of them implied. */
+const reportedFixture = (): Roadmap =>
+  roadmap([
+    node('html-basics'),
+    node('version-control'),
+    node('css-fundamentals', ['html-basics']),
+    node('javascript-core', ['version-control']),
+    node('responsive-design', ['css-fundamentals']),
+    node('dom-manipulation', ['javascript-core', 'html-basics']),
+    node('async-javascript', ['javascript-core']),
+    node('package-managers', ['javascript-core', 'version-control']),
+    node('react', ['dom-manipulation', 'async-javascript', 'javascript-core']),
+    node('deployment-basics', ['version-control', 'package-managers']),
+  ])
+
+describe('layoutRoadmap — implied edge reduction', () => {
+  it('renders the minimum edge set for the reported roadmap', () => {
+    const layout = layoutRoadmap(reportedFixture())
+
+    expect(layout.allEdges).toHaveLength(13)
+    expect(layout.edges).toHaveLength(10)
+    expect(layout.routes).toHaveLength(10)
+
+    expect(layout.edges).not.toContainEqual({
+      from: 'version-control',
+      to: 'package-managers',
+    })
+    expect(layout.edges).not.toContainEqual({ from: 'javascript-core', to: 'react' })
+    expect(layout.edges).not.toContainEqual({
+      from: 'version-control',
+      to: 'deployment-basics',
+    })
+    expect(layout.routes.some((route) => route.to === 'react' && route.from === 'javascript-core')).toBe(
+      false,
+    )
+
+    // The payload and dialog keep every direct prerequisite.
+    const packageManagers = layout.nodes.find((entry) => entry.id === 'package-managers')
+    expect(packageManagers?.node.prerequisites).toEqual(['javascript-core', 'version-control'])
+    expectEssentialEdges(layout)
+  })
+
+  it('keeps the reported canvas at the four-card row and routes through the CSS/JS corridor', () => {
+    const layout = layoutRoadmap(reportedFixture())
+
+    expect(layout.width).toBe(4 * CARD_WIDTH + 3 * HORIZONTAL_GAP)
+    expect(layout.height).toBe(4 * CARD_HEIGHT + 3 * VERTICAL_GAP)
+    expect(layout.width).toBe(928)
+    expect(layout.height).toBe(576)
+
+    const multiLevel = layout.routes.filter((route) => route.multiLevel)
+    expect(multiLevel).toHaveLength(1)
+    expect(multiLevel[0]).toMatchObject({
+      from: 'html-basics',
+      to: 'dom-manipulation',
+    })
+
+    const channelX = multiLevel[0].points[2].x
+    expect(channelX).toBeGreaterThan(448)
+    expect(channelX).toBeLessThan(480)
+
+    for (const route of layout.routes) {
+      expectRoutePorts(layout, route)
+      for (const card of layout.nodes) {
+        if (card.id === route.from || card.id === route.to) continue
+        expect(routeIntersectsCard(route, card)).toBe(false)
+      }
+    }
+  })
+
+  it('suppresses an implied chain edge and a three-level shortcut', () => {
+    const layout = layoutRoadmap(
+      roadmap([node('a'), node('b', ['a']), node('c', ['b']), node('d', ['c', 'a'])]),
+    )
+
+    expect(layout.allEdges).toHaveLength(4)
+    expect(layout.edges).toEqual([
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'c' },
+      { from: 'c', to: 'd' },
+    ])
+    expectEssentialEdges(layout)
+  })
+
+  it('keeps both edges of an alternative path and suppresses the shortcut once', () => {
+    const layout = layoutRoadmap(
+      roadmap([
+        node('js'),
+        node('dom', ['js']),
+        node('async', ['js']),
+        node('react', ['dom', 'async', 'js']),
+      ]),
+    )
+
+    expect(layout.allEdges).toHaveLength(5)
+    expect(layout.edges).toEqual([
+      { from: 'js', to: 'dom' },
+      { from: 'js', to: 'async' },
+      { from: 'dom', to: 'react' },
+      { from: 'async', to: 'react' },
+    ])
+    expect(layout.routes.filter((route) => route.to === 'react')).toHaveLength(2)
+    expectEssentialEdges(layout)
+  })
+
+  it('keeps only the closer direct prerequisite when an ancestor is listed too', () => {
+    const layout = layoutRoadmap(
+      roadmap([node('a'), node('b', ['a']), node('c', ['a', 'b'])]),
+    )
+
+    expect(layout.allEdges).toHaveLength(3)
+    expect(layout.edges).toEqual([
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'c' },
+    ])
+    expect(layout.nodes.find((entry) => entry.id === 'c')?.node.prerequisites).toEqual([
+      'a',
+      'b',
+    ])
+    expectEssentialEdges(layout)
+  })
+
+  it('is idempotent when the layout is fed its own reduced edges', () => {
+    const input = reportedFixture()
+    const first = layoutRoadmap(input)
+    const reduced: Roadmap = {
+      ...input,
+      nodes: input.nodes.map((entry) => ({
+        ...entry,
+        prerequisites: first.edges
+          .filter((edge) => edge.to === entry.id)
+          .map((edge) => edge.from),
+      })),
+    }
+
+    const second = layoutRoadmap(reduced)
+
+    expect(second.allEdges).toEqual(first.edges)
+    expect(second.edges).toEqual(first.edges)
+    expectEssentialEdges(second)
+  })
+
+  it('keeps edges in a defensive cycle and still terminates', () => {
+    const layout = layoutRoadmap(roadmap([node('a', ['b']), node('b', ['a'])]))
+
+    expect(layout.allEdges).toHaveLength(2)
+    expect(layout.edges).toHaveLength(2)
+    expect(Number.isFinite(layout.width)).toBe(true)
+    expect(Number.isFinite(layout.height)).toBe(true)
   })
 })

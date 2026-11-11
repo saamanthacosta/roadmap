@@ -2,11 +2,14 @@
  * Interactive roadmap graph.
  *
  * Renders a validated `Roadmap` as a top-down layered DAG: an SVG layer with
- * one orthogonal connector per prerequisite edge, and real HTML `<button>`
- * cards positioned from `layoutRoadmap()`. Connector ports and lane routing are
- * computed by the layout, so each edge starts and ends on its own card. Cards
- * open a native dialog with the node's study details. There is no graph
- * library — the layout is plain arithmetic and the connectors are plain SVG.
+ * one orthogonal connector per rendered prerequisite edge, and real HTML
+ * `<button>` cards positioned from `layoutRoadmap()`. Implied edges are
+ * suppressed and multi-level edges prefer a local corridor between card
+ * columns; the layout computes both, so the component contains no geometry and
+ * simply consumes `layout.routes`. Each edge starts and ends on its own card,
+ * and the details dialog still lists every direct prerequisite. Cards open a
+ * native dialog with the node's study details. There is no graph library — the
+ * layout is plain arithmetic and the connectors are plain SVG.
  */
 import { useId, useMemo, useState } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
