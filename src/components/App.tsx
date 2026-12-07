@@ -9,7 +9,7 @@ import { errorMessageKey } from '../lib/i18n/translate'
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { resolveProvider } from '../lib/settings/llm-settings'
 import { useLlmSettings } from '../lib/settings/use-llm-settings'
-import { useChatStream } from '../lib/streaming/use-chat-stream'
+import { useChatStream, type RoadmapChatMessage } from '../lib/streaming/use-chat-stream'
 import { deriveStreamPhase, isStreamProgressPhase } from '../lib/streaming/stream-phase'
 
 /** Example topics offered before the first message; choosing one fills the composer. */
@@ -25,6 +25,25 @@ const STICK_THRESHOLD = 120
 
 /** Composer growth cap (~6 rows) before the textarea scrolls internally. */
 const COMPOSER_MAX_HEIGHT = 160
+
+/**
+ * Text of the nearest user turn before `index`, or `undefined` when the
+ * assistant turn has no user prompt (defensive render).
+ *
+ * Roadmaps are named from the prompt that produced them; the lookup stays
+ * local to the message list so provider requests and `ChatMessage` are
+ * untouched.
+ */
+function nearestPriorUserContent(
+  messages: RoadmapChatMessage[],
+  index: number,
+): string | undefined {
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const candidate = messages[cursor]
+    if (candidate.role === 'user') return candidate.content
+  }
+  return undefined
+}
 
 /**
  * Raw provider reply, kept out of the live card and revealed on demand.
@@ -161,6 +180,12 @@ export default function App() {
             <div className="space-y-3">
               {messages.map((msg, i) => {
                 const isTrailing = i === messages.length - 1
+                // Name this turn's export after the user prompt that produced
+                // it; each graph keeps its own prompt across follow-ups.
+                const sourcePrompt =
+                  msg.role === 'assistant'
+                    ? nearestPriorUserContent(messages, i)
+                    : undefined
                 // The trailing turn reads the live hook state; earlier turns
                 // keep their own terminal status so a follow-up send cannot
                 // resurrect a stopped/error fragment.
@@ -198,7 +223,10 @@ export default function App() {
                       <p className="whitespace-pre-wrap">{msg.content}</p>
                     ) : msg.roadmap && phase === 'ready' ? (
                       <div className="space-y-3">
-                        <RoadmapGraph roadmap={msg.roadmap} />
+                        <RoadmapGraph
+                          roadmap={msg.roadmap}
+                          sourcePrompt={sourcePrompt}
+                        />
                         <RawReply content={msg.content} />
                       </div>
                     ) : phase === 'invalid' ? (

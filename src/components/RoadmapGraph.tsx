@@ -18,8 +18,10 @@
  * one transcript never light up each other's cards.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { downloadBlob } from '../lib/download'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { DIFFICULTY_MESSAGE_KEYS } from '../lib/i18n/translate'
+import { roadmapExportFilename } from '../lib/roadmap/export-file'
 import { layoutRoadmap, routeMidpoint } from '../lib/roadmap/layout'
 import type { Roadmap, RoadmapDifficulty } from '../lib/roadmap/types'
 import RoadmapNodeDialog from './RoadmapNodeDialog'
@@ -45,15 +47,42 @@ interface ActiveEdge {
   to: string
 }
 
-export interface RoadmapGraphProps {
-  roadmap: Roadmap
+/** Formats a roadmap can be saved as. */
+type ExportFormat = 'jpeg' | 'pdf'
+
+/** Idle, a capture in flight, or the last capture failed. */
+type ExportState = 'idle' | ExportFormat | 'error'
+
+/** Resolve after the browser has committed the next frame. */
+function nextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve())
+  })
 }
 
-export default function RoadmapGraph({ roadmap }: RoadmapGraphProps) {
+export interface RoadmapGraphProps {
+  roadmap: Roadmap
+  /**
+   * Text of the user turn that produced this roadmap, used for the export file
+   * name. Absent for a defensive render with no preceding user turn.
+   */
+  sourcePrompt?: string
+}
+
+export default function RoadmapGraph({ roadmap, sourcePrompt }: RoadmapGraphProps) {
   const { t } = useI18n()
   const layout = useMemo(() => layoutRoadmap(roadmap), [roadmap])
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
   const [activeEdge, setActiveEdge] = useState<ActiveEdge | null>(null)
+  // `exportState` drives the buttons; `exporting` releases the scroll wrapper
+  // so the clone is not clipped to the visible viewport.
+  const [exportState, setExportState] = useState<ExportState>('idle')
+  const [exporting, setExporting] = useState(false)
+  const [exportedName, setExportedName] = useState<string | null>(null)
+  const captureRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // Synchronous guard: a rapid second click can land before React re-renders.
+  const exportInFlight = useRef(false)
   // Distinguish a touch tap (toggle) from a mouse click (hover already did it).
   // The timestamp lets `focus` ignore the focus that a tap fires before its
   // click, while still activating on later keyboard focus.
@@ -137,21 +166,146 @@ export default function RoadmapGraph({ roadmap }: RoadmapGraphProps) {
     return pointer.type === 'touch' && Date.now() - pointer.at < TOUCH_FOCUS_WINDOW
   }
 
+  const exportBusy = exportState === 'jpeg' || exportState === 'pdf'
+
+  /**
+   * Capture the whole roadmap (header + every card and connector) and save it.
+   *
+   * The scroll wrapper is released before the capture so the clone is laid out
+   * at the full graph width instead of the visible slice; transient edge state
+   * is cleared first so no tooltip is baked in. Everything is restored in
+   * `finally`, including on failure.
+   */
+  const runExport = async (format: ExportFormat) => {
+    const node = captureRef.current
+    if (!node || exportInFlight.current) return
+
+    exportInFlight.current = true
+    setActiveEdge(null)
+    setExportedName(null)
+    setExportState(format)
+
+    const scroll = scrollRef.current
+    const previousScrollLeft = scroll?.scrollLeft ?? 0
+    let failed = false
+
+    try {
+      setExporting(true)
+      await nextPaint()
+      await nextPaint()
+
+      if (scroll) scroll.scrollLeft = 0
+      const width = Math.max(node.scrollWidth, node.clientWidth, layout.width)
+      const height = Math.max(node.scrollHeight, node.clientHeight, layout.height)
+
+      const filename = roadmapExportFilename({
+        prompt: sourcePrompt,
+        title: roadmap.title,
+        format,
+      })
+
+      const { exportRoadmapJpeg, resolveExportBackground } = await import(
+        '../lib/roadmap/export-image'
+      )
+      const jpeg = await exportRoadmapJpeg(node, {
+        width,
+        height,
+        background: resolveExportBackground(),
+      })
+
+      let blob = jpeg
+      if (format === 'pdf') {
+        const { jpegBlobToPdf } = await import('../lib/roadmap/export-pdf')
+        blob = await jpegBlobToPdf(jpeg, width, height)
+      }
+
+      downloadBlob(blob, filename)
+      setExportedName(filename)
+    } catch (error) {
+      failed = true
+      console.error('Roadmap export failed', error)
+    } finally {
+      setExporting(false)
+      exportInFlight.current = false
+      setExportState(failed ? 'error' : 'idle')
+      // Restore the scroll position once the wrapper is scrollable again.
+      void nextPaint().then(() => {
+        if (scroll) scroll.scrollLeft = previousScrollLeft
+      })
+    }
+  }
+
+  const exportStatus = exportBusy
+    ? t('roadmap.exporting')
+    : exportedName
+      ? t('roadmap.exportSuccess', { filename: exportedName })
+      : ''
+
   return (
     <div data-testid="roadmap-graph">
-      <div>
-        <header className="mb-3">
-          <h3 className="text-base font-semibold text-fg">{roadmap.title}</h3>
-          <p className="text-xs text-fg-muted">
-            {roadmap.topic} · {t('roadmap.steps', { count: roadmap.nodes.length })} ·{' '}
-            {t('roadmap.selectStep')}
-          </p>
-          {roadmap.summary && (
-            <p className="mt-1 whitespace-pre-wrap text-sm text-fg-body">{roadmap.summary}</p>
-          )}
+      <div ref={captureRef} className="bg-surface-raised">
+        <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-fg">{roadmap.title}</h3>
+            <p className="text-xs text-fg-muted">
+              {roadmap.topic} · {t('roadmap.steps', { count: roadmap.nodes.length })} ·{' '}
+              {t('roadmap.selectStep')}
+            </p>
+            {roadmap.summary && (
+              <p className="mt-1 whitespace-pre-wrap text-sm text-fg-body">
+                {roadmap.summary}
+              </p>
+            )}
+          </div>
+
+          {/* Never part of the capture: the action row filters itself out. */}
+          <div
+            data-export-ignore="true"
+            className="ml-auto flex shrink-0 flex-col items-end gap-1"
+          >
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                data-testid="export-jpeg"
+                onClick={() => void runExport('jpeg')}
+                disabled={exportBusy}
+                className="rounded-md border border-border bg-surface-raised px-2.5 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {exportState === 'jpeg' ? t('roadmap.exporting') : t('roadmap.exportJpeg')}
+              </button>
+              <button
+                type="button"
+                data-testid="export-pdf"
+                onClick={() => void runExport('pdf')}
+                disabled={exportBusy}
+                className="rounded-md border border-border bg-surface-raised px-2.5 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {exportState === 'pdf' ? t('roadmap.exporting') : t('roadmap.exportPdf')}
+              </button>
+            </div>
+            <p
+              role="status"
+              aria-live="polite"
+              className={
+                exportStatus
+                  ? 'text-right text-xs text-status-success'
+                  : 'sr-only'
+              }
+            >
+              {exportStatus}
+            </p>
+            {exportState === 'error' && (
+              <p role="alert" className="text-right text-xs text-status-danger">
+                {t('roadmap.exportFailed')}
+              </p>
+            )}
+          </div>
         </header>
 
-        <div className="overflow-x-auto pb-1">
+        <div
+          ref={scrollRef}
+          className={exporting ? 'overflow-visible pb-1' : 'overflow-x-auto pb-1'}
+        >
           <div
             className="relative"
             style={{ width: layout.width, height: layout.height }}
