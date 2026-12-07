@@ -97,7 +97,7 @@ Every response streams token-by-token over SSE parsed from a `ReadableStream`. T
 - The first token is visible before the model has finished writing.
 - Deltas are buffered to one UI update per animation frame, so fast models do not cause re-render storms.
 - A **Stop** button aborts via `AbortController`; the partial reply is kept and marked *stopped*, never shown as an error.
-- Failures map to plain language — `401` → "check your API key", `429` → rate limited, network drop → retry — and never surface a stack trace.
+- Failures render as an in-chat card on the turn that produced them, with a cause-specific hint — `401` → check the key, `429` → wait, `404` → check the Base URL, timeout/network → check the endpoint — plus the provider body behind a disclosure; a stack trace is never shown.
 
 **No WebSocket, and no blocking whole-response fetch.** The original full design used WebSockets; they were dropped for cost (below), and SSE gets the same perceived speed without them.
 
@@ -182,7 +182,7 @@ type RoadmapParseResult =
   | { ok: false; reason: 'no-json' | 'invalid-json' | 'schema'; message: string; errors?: string[] }
 ```
 
-`useChatStream(settings, { systemPrompt })` returns `RoadmapChatMessage[]`: each settled assistant turn carries its own `roadmap` or `roadmapError`, so a follow-up `send` never erases an earlier graph. Only a `done` terminal is parsed, so a `stopped` partial or an `error` produces neither. `buildRequestMessages` strips those UI-only fields, so provider requests stay `{ role, content }`. The composer notices read the trailing assistant turn; invalid or absent JSON never hides the assistant text and never triggers a retry or a second LLM call.
+`useChatStream(settings, { systemPrompt })` returns `RoadmapChatMessage[]`: each settled assistant turn carries its own `roadmap` or `roadmapError`, so a follow-up `send` never erases an earlier graph. Only a `done` terminal is parsed, so a `stopped` partial or an `error` produces neither. An `error` turn also keeps its own `errorCode`, `errorStatus`, `errorDetail` (the provider body) and `errorMessage` (raw text, used only for hint classification), so its in-chat card survives later sends; a failure before the first token keeps the assistant turn instead of dropping it. `buildRequestMessages` strips those UI-only fields, so provider requests stay `{ role, content }`. Invalid or absent JSON renders an amber warning card while keeping the readable text fallback, and never triggers a retry or a second LLM call.
 
 ### Roadmap renderer
 
@@ -478,7 +478,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 
 - Vite + React 19 + TypeScript + Tailwind scaffolding
 - Chat UI: message list, text input, send button, streamed `ChatMessage[]` history with role labels
-- Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, errors show in plain language, and idle/loading/streaming/stopped/error/no-key states are distinct
+- Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, and terminal failures render as per-turn in-chat cards (`TurnNotice`) with a cause-specific hint, HTTP status and the provider body behind a disclosure; invalid replies get an amber warning card while idle/loading/streaming/stopped/no-key states stay distinct
 - Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `ROADMAP_SYSTEM_PROMPT`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
 - Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
 - Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key-or-token/model/base-URL inputs driven by the registry, base URL editable for every provider, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`, and a hardened persistence contract — storage probe and `persisted` result, non-blocking "won't persist" notice, and field-level draft reconciliation that keeps edited fields while adopting untouched ones from Clear key or a cross-tab save
