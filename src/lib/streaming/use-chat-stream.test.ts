@@ -130,8 +130,7 @@ describe('buildRequestMessages', () => {
     }
   })
 
-  it('strips the per-turn error metadata from every message', () => {
-    const withError: RoadmapChatMessage[] = [
+  it('strips the per-turn error metadata from every message', () => {    const withError: RoadmapChatMessage[] = [
       user('hi'),
       {
         role: 'assistant',
@@ -150,6 +149,27 @@ describe('buildRequestMessages', () => {
       { role: 'system', content: 'SYSTEM' },
       { role: 'user', content: 'hi' },
       { role: 'assistant', content: '' },
+    ])
+    for (const message of request) {
+      expect(Object.keys(message).sort()).toEqual(['content', 'role'])
+    }
+  })
+  it('strips the UI-only offTopic field from every message', () => {
+    const withOffTopic: RoadmapChatMessage[] = [
+      user('weather?'),
+      {
+        role: 'assistant',
+        content: 'OFF_TOPIC: I only build study roadmaps.',
+        offTopic: 'I only build study roadmaps.',
+      },
+    ]
+
+    const request = buildRequestMessages(withOffTopic, 'SYSTEM')
+
+    expect(request).toEqual([
+      { role: 'system', content: 'SYSTEM' },
+      { role: 'user', content: 'weather?' },
+      { role: 'assistant', content: 'OFF_TOPIC: I only build study roadmaps.' },
     ])
     for (const message of request) {
       expect(Object.keys(message).sort()).toEqual(['content', 'role'])
@@ -196,6 +216,39 @@ describe('finalizeRoadmap', () => {
 
     expect(result.roadmap).toBeUndefined()
     expect(result.roadmapError).toMatch(/does not contain a JSON object/i)
+  })
+
+  it('returns offTopic instead of a roadmap error for a sentinel reply', () => {
+    expect(
+      finalizeRoadmap({ status: 'done', text: 'OFF_TOPIC: I only build study roadmaps.' }),
+    ).toEqual({ offTopic: 'I only build study roadmaps.' })
+  })
+
+  it('keeps an empty sentinel as a refusal', () => {
+    expect(finalizeRoadmap({ status: 'done', text: 'OFF_TOPIC:' })).toEqual({ offTopic: '' })
+  })
+
+  it('does not classify a roadmap whose JSON contains the token', () => {
+    const text = JSON.stringify({
+      title: 'OFF_TOPIC: inside a title',
+      topic: 'TypeScript',
+      nodes: [
+        {
+          id: 'basics',
+          title: 'Basics',
+          summary: 'Types.',
+          duration: '1 hour',
+          difficulty: 'beginner',
+          resources: [],
+          prerequisites: [],
+        },
+      ],
+    })
+
+    const result = finalizeRoadmap({ status: 'done', text })
+
+    expect(result.offTopic).toBeUndefined()
+    expect(result.roadmap?.title).toBe('OFF_TOPIC: inside a title')
   })
 
   it('returns a roadmapError for malformed JSON', () => {
@@ -313,6 +366,56 @@ describe('applyRoadmapFinalization — per-turn roadmaps', () => {
 
     expect(next[0].roadmapError).toBeUndefined()
     expect(next[0].roadmap).toBeUndefined()
+  })
+
+  it('attaches offTopic to the assistant turn that refused', () => {
+    const text = 'OFF_TOPIC: I only build study roadmaps.'
+    const history: RoadmapChatMessage[] = [user('weather?'), assistant(text)]
+
+    const next = settled(history, { status: 'done', text })
+
+    expect(next[1].offTopic).toBe('I only build study roadmaps.')
+    expect(next[1].roadmap).toBeUndefined()
+    expect(next[1].roadmapError).toBeUndefined()
+  })
+
+  it('keeps an empty sentinel as a refusal on the turn', () => {
+    const history: RoadmapChatMessage[] = [user('weather?'), assistant('OFF_TOPIC:')]
+
+    const next = settled(history, { status: 'done', text: 'OFF_TOPIC:' })
+
+    expect(next[1].offTopic).toBe('')
+    expect(next[1].roadmapError).toBeUndefined()
+  })
+
+  it('preserves an earlier refusal after a follow-up turn settles', () => {
+    let messages: RoadmapChatMessage[] = [user('weather?'), assistant('OFF_TOPIC: nope')]
+    messages = settled(messages, { status: 'done', text: 'OFF_TOPIC: nope' })
+    messages = [...messages, user('learn Rust'), assistant(ROADMAP_JSON)]
+    messages = settled(messages, { status: 'done', text: ROADMAP_JSON })
+
+    expect(messages[1].offTopic).toBe('nope')
+    expect(messages[3].offTopic).toBeUndefined()
+    expect(messages[3].roadmap?.title).toBe('Learn TypeScript')
+  })
+
+  it('returns the same reference when an off-topic result is already applied', () => {
+    const text = 'OFF_TOPIC: nope'
+    const history: RoadmapChatMessage[] = [user('weather?'), assistant(text)]
+    const once = settled(history, { status: 'done', text })
+
+    expect(settled(once, { status: 'done', text })).toBe(once)
+  })
+
+  it('clears a stale offTopic when a turn settles as invalid', () => {
+    const stale: RoadmapChatMessage[] = [
+      { role: 'assistant', content: 'prose', offTopic: 'stale' },
+    ]
+
+    const next = applyRoadmapFinalization(stale, { status: 'done', text: 'prose' })
+
+    expect(next[0].offTopic).toBeUndefined()
+    expect(next[0].roadmapError).toBeTruthy()
   })
 
   it('records the terminal status on the turn it finalizes', () => {

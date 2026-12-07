@@ -16,6 +16,7 @@
  */
 import { useCallback, useRef, useState } from 'react'
 import type { ChatMessage, ProviderConfig, ProviderErrorCode, StopReason } from '../llm/types'
+import { detectOffTopic } from '../roadmap/off-topic'
 import { parseRoadmap } from '../roadmap/parse-roadmap'
 import type { Roadmap } from '../roadmap/types'
 import type { LlmSettings } from '../settings/llm-settings'
@@ -46,6 +47,12 @@ export interface RoadmapChatMessage extends ChatMessage {
   roadmap?: Roadmap
   /** Why this turn's text could not be parsed as a roadmap. */
   roadmapError?: string
+  /**
+   * Refusal sentence from an `OFF_TOPIC:` reply (only on `done`). The empty
+   * string is a valid refusal — the view substitutes its fallback copy — so
+   * test `!== undefined`, never truthiness.
+   */
+  offTopic?: string
   /**
    * UI-only terminal state for this turn. The hook's global `status` resets on
    * the next `send`, so each settled turn remembers how it ended (stopped,
@@ -126,6 +133,7 @@ function sameTurn(a: RoadmapChatMessage, b: RoadmapChatMessage): boolean {
     a.streamStatus === b.streamStatus &&
     a.roadmap === b.roadmap &&
     a.roadmapError === b.roadmapError &&
+    a.offTopic === b.offTopic &&
     a.errorCode === b.errorCode &&
     a.errorDetail === b.errorDetail &&
     a.errorMessage === b.errorMessage &&
@@ -173,6 +181,7 @@ export function applyStreamUpdate(
 const UI_ONLY_FIELDS = [
   'roadmap',
   'roadmapError',
+  'offTopic',
   'streamStatus',
   'errorCode',
   'errorDetail',
@@ -209,6 +218,7 @@ export function buildRequestMessages(
 export interface RoadmapFinalization {
   roadmap?: Roadmap
   roadmapError?: string
+  offTopic?: string
 }
 
 /**
@@ -216,12 +226,17 @@ export interface RoadmapFinalization {
  *
  * Only `done` replies are parsed: a `stopped` partial or an `error` is not a
  * roadmap, and reporting a parse failure for either would be misleading. The
- * raw reply always stays in `messages` regardless of the outcome.
+ * off-topic sentinel is checked before parsing, so a refusal is never stored as
+ * a roadmap error. The raw reply always stays in `messages` regardless of the
+ * outcome.
  */
 export function finalizeRoadmap(
   state: Pick<ChatStreamState, 'status' | 'text'>,
 ): RoadmapFinalization {
   if (state.status !== 'done') return {}
+
+  const offTopic = detectOffTopic(state.text)
+  if (offTopic !== undefined) return { offTopic }
 
   const result = parseRoadmap(state.text)
   return result.ok ? { roadmap: result.roadmap } : { roadmapError: result.message }
@@ -247,6 +262,7 @@ export function applyRoadmapFinalization(
   if (
     last.roadmap === finalization.roadmap &&
     last.roadmapError === finalization.roadmapError &&
+    last.offTopic === finalization.offTopic &&
     last.streamStatus === state.status
   ) {
     return messages

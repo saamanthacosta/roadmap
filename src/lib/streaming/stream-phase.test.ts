@@ -73,6 +73,47 @@ describe('deriveStreamPhase — terminal states', () => {
     ).toBe('ready')
   })
 
+  it('shows the off-topic phase for a refusal sentinel', () => {
+    expect(
+      deriveStreamPhase({
+        status: 'done',
+        text: 'OFF_TOPIC: I only build study roadmaps.',
+        offTopic: 'I only build study roadmaps.',
+      }),
+    ).toBe('off-topic')
+  })
+
+  it('treats an empty sentinel as a refusal, not as invalid', () => {
+    expect(deriveStreamPhase({ status: 'done', text: 'OFF_TOPIC:', offTopic: '' })).toBe(
+      'off-topic',
+    )
+  })
+
+  it('prefers off-topic over ready and invalid on done', () => {
+    expect(
+      deriveStreamPhase({
+        status: 'done',
+        text: 'OFF_TOPIC:',
+        roadmap: ROADMAP,
+        roadmapError: 'stale',
+        offTopic: 'nope',
+      }),
+    ).toBe('off-topic')
+  })
+
+  it.each(['stopped', 'error'] as const)(
+    'keeps %s ahead of an off-topic result',
+    (status) => {
+      expect(
+        deriveStreamPhase({
+          status,
+          text: 'OFF_TOPIC: I only build study roadmaps.',
+          offTopic: 'I only build study roadmaps.',
+        }),
+      ).toBe(status)
+    },
+  )
+
   it.each(['stopped', 'error'] as const)('keeps the %s phase regardless of text size', (status) => {
     expect(
       deriveStreamPhase({
@@ -89,7 +130,7 @@ describe('isStreamProgressPhase', () => {
     for (const phase of ['thinking', 'drafting', 'refining', 'stopped'] as const) {
       expect(isStreamProgressPhase(phase)).toBe(true)
     }
-    for (const phase of ['ready', 'invalid', 'error'] as const) {
+    for (const phase of ['ready', 'off-topic', 'invalid', 'error'] as const) {
       expect(isStreamProgressPhase(phase)).toBe(false)
     }
   })

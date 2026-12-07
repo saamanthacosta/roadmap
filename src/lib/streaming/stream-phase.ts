@@ -24,6 +24,7 @@ export type StreamPhase =
   | 'drafting'
   | 'refining'
   | 'ready'
+  | 'off-topic'
   | 'invalid'
   | 'stopped'
   | 'error'
@@ -42,6 +43,8 @@ export interface StreamPhaseInput {
   roadmap?: Roadmap
   /** Why a settled `done` reply is not a roadmap. */
   roadmapError?: string
+  /** Refusal sentence, attached only when the reply starts with `OFF_TOPIC:`. */
+  offTopic?: string
 }
 
 /** True when a phase is shown by the bubble's progress indicator. */
@@ -58,15 +61,23 @@ export function isStreamProgressPhase(phase: StreamPhase): phase is StreamProgre
  * Map one turn's engine state to its visible phase.
  *
  * Terminal states win over the text size: a stopped or errored turn keeps its
- * compact presentation no matter how much text arrived first. `done` with a
- * parsed graph is `ready`; `done` without one is `invalid` so the readable text
- * fallback is shown instead of a spinner.
+ * compact presentation no matter how much text arrived first. `done` with an
+ * off-topic sentinel is `off-topic`; `done` with a parsed graph is `ready`;
+ * `done` without either is `invalid` so the readable text fallback is shown
+ * instead of a spinner.
  */
-export function deriveStreamPhase({ status, text, roadmap }: StreamPhaseInput): StreamPhase {
+export function deriveStreamPhase({
+  status,
+  text,
+  roadmap,
+  offTopic,
+}: StreamPhaseInput): StreamPhase {
   if (status === 'error') return 'error'
   if (status === 'stopped') return 'stopped'
 
   if (status === 'done') {
+    // The empty string is a valid refusal, so compare with `undefined`.
+    if (offTopic !== undefined) return 'off-topic'
     if (roadmap) return 'ready'
     // A done reply that did not produce a graph (parse failure included) shows
     // its readable text rather than a progress state.
