@@ -24,3 +24,6 @@ dist
 
 # Environments
 .env
+
+# Local validation artifacts
+.tmp-validation/
