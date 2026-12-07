@@ -69,6 +69,11 @@ export type ProviderErrorCode =
 export interface ProviderErrorOptions {
   /** HTTP status, when the failure came from a non-2xx response. */
   status?: number
+  /**
+   * Provider response body, trimmed and capped by the mapper. Shown to the user
+   * in a disclosure; it never contains request headers or the API key.
+   */
+  detail?: string
   /** The underlying cause, preserved for diagnostics. */
   cause?: unknown
 }
@@ -80,12 +85,15 @@ export interface ProviderErrorOptions {
 export class ProviderError extends Error {
   readonly code: ProviderErrorCode
   readonly status?: number
+  /** Provider body, safe to show in a disclosure; headers and keys are never included. */
+  readonly detail?: string
 
   constructor(code: ProviderErrorCode, message: string, options: ProviderErrorOptions = {}) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause })
     this.name = 'ProviderError'
     this.code = code
     if (options.status !== undefined) this.status = options.status
+    if (options.detail !== undefined) this.detail = options.detail
     Object.setPrototypeOf(this, new.target.prototype)
   }
 }

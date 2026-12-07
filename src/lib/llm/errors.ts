@@ -6,6 +6,24 @@
  */
 import { ProviderError, type ProviderErrorCode } from './types'
 
+/** Maximum number of provider-body characters kept for the UI disclosure. */
+export const PROVIDER_DETAIL_LIMIT = 500
+
+/**
+ * Trim a provider body to something safe to keep and show.
+ *
+ * Control characters (other than tab/newline) are removed, the ends are
+ * trimmed and the result is capped at `limit` characters. It never adds
+ * anything, so headers and keys cannot leak through this path.
+ */
+export function sanitizeDetail(input: string | undefined, limit = PROVIDER_DETAIL_LIMIT): string {
+  if (!input) return ''
+  const cleaned = input
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim()
+  return cleaned.slice(0, limit)
+}
+
 /** HTTP 401/403 → auth, 429 → rate_limit, 400/422 → bad_request, else provider. */
 export function statusToCode(status: number): ProviderErrorCode {
   if (status === 401 || status === 403) return 'auth'
@@ -15,12 +33,12 @@ export function statusToCode(status: number): ProviderErrorCode {
 }
 
 export function mapHttpError(status: number, detail = ''): ProviderError {
-  const trimmed = detail.trim()
-  const suffix = trimmed.length > 0 ? `: ${trimmed.slice(0, 500)}` : ''
+  const trimmed = sanitizeDetail(detail)
+  const suffix = trimmed.length > 0 ? `: ${trimmed}` : ''
   return new ProviderError(
     statusToCode(status),
     `Provider request failed with HTTP ${status}${suffix}`,
-    { status },
+    { status, ...(trimmed.length > 0 ? { detail: trimmed } : {}) },
   )
 }
 

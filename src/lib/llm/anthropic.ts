@@ -9,6 +9,7 @@
  * - `system` messages are hoisted out of the `messages` array;
  * - the stream carries typed events (`content_block_delta`, `message_stop`).
  */
+import { sanitizeDetail } from './errors'
 import { openEventStream } from './transport'
 import {
   ProviderError,
@@ -148,7 +149,7 @@ async function* streamAnthropic(
     if (parsed?.type === 'error') {
       const message =
         typeof parsed.error?.message === 'string' ? parsed.error.message : 'Anthropic stream error'
-      throw new ProviderError('provider', message)
+      throw new ProviderError('provider', message, { detail: sanitizeDetail(message) })
     }
   }
 }

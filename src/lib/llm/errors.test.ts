@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  PROVIDER_DETAIL_LIMIT,
   isAbortError,
   mapHttpError,
   mapHttpResponse,
@@ -28,13 +29,28 @@ describe('mapHttpError', () => {
     expect(error.status).toBe(401)
     expect(error.message.length).toBeLessThan(600)
   })
+
+  it('exposes the sanitized body as detail, capped at the limit', () => {
+    const error = mapHttpError(401, `bad\u0000key ${'x'.repeat(1000)}`)
+
+    expect(error.detail).toBeDefined()
+    expect(error.detail).not.toContain('\u0000')
+    expect(error.detail).toHaveLength(PROVIDER_DETAIL_LIMIT)
+    expect(error.detail?.startsWith('badkey')).toBe(true)
+  })
+
+  it('omits detail when the response body is empty', () => {
+    expect(mapHttpError(500).detail).toBeUndefined()
+    expect(mapHttpError(500, '   ').detail).toBeUndefined()
+  })
 })
 
 describe('mapHttpResponse', () => {
-  it('reads the body into the error message', async () => {
+  it('reads the body into the error message and detail', async () => {
     const error = await mapHttpResponse(new Response('invalid api key', { status: 401 }))
     expect(error.code).toBe('auth')
     expect(error.message).toContain('invalid api key')
+    expect(error.detail).toBe('invalid api key')
   })
 })
 
