@@ -10,6 +10,7 @@ A chat interface where you describe a study topic and an LLM returns a roadmap y
 | **Package manager** | pnpm |
 | **LLM access** | Browser → provider directly, or browser → Lambda Function URL proxy → provider; SSE in both cases |
 | **Backend** | Optional: SAM-deployed Lambda Function URL proxy (`infra/`, ROADMAP-4). No persistence and no API Gateway |
+| **Deployment** | Multi-stage Dockerfile → nginx static image; runs on Easypanel or any Docker host |
 
 ---
 
@@ -301,6 +302,59 @@ pnpm build      # outputs to dist/
 pnpm preview    # serve the production build locally
 ```
 
+### Docker
+
+The repo ships everything needed to run the app as a container:
+
+| File | Purpose |
+|---|---|
+| `Dockerfile` | Multi-stage build: Node 22 + pnpm 10.26.0 runs `pnpm install --frozen-lockfile` and `pnpm build`; nginx 1.29-alpine serves the resulting `dist/` (image ≈ 93 MB) |
+| `nginx.conf` | SPA fallback, caching, gzip, security headers and `/healthz` |
+| `docker-compose.yml` | Local run on port 8080 |
+| `.dockerignore` | Keeps `node_modules`, `dist`, `.git`, `.env`, `infra/` and local tooling out of the build context |
+
+The final image is a static file server only — no Node runtime, no app server, and no runtime configuration to inject.
+
+```bash
+docker compose up --build       # http://localhost:8080
+docker compose logs -f          # follow logs
+docker compose down             # stop
+```
+
+Or without Compose:
+
+```bash
+docker build -t roadmap .
+docker run --rm -p 8080:80 roadmap
+```
+
+What the container does:
+
+- listens on port `80` (`EXPOSE 80`); Compose maps it to `8080` locally only;
+- serves `dist/` and falls back to `index.html` for unknown paths, so deep links and refreshes work;
+- caches content-hashed `/assets/*` for a year (`Cache-Control: max-age=31536000`) and marks `index.html` `no-cache`, so a new deploy is picked up without clearing caches;
+- gzips text assets and sends `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`;
+- exposes `GET /healthz` → `200 ok`, probed every 30 s by the built-in `HEALTHCHECK`.
+
+Quick verification:
+
+```bash
+curl -fsS http://localhost:8080/healthz              # ok
+curl -sI http://localhost:8080/ | grep -i cache      # no-cache
+curl -sI http://localhost:8080/assets/<file>.js | grep -i cache  # max-age=31536000
+```
+
+**Deploying to Easypanel:**
+
+1. Create an app from this Git repository.
+2. Build method: **Dockerfile**, path `Dockerfile` (no build arguments).
+3. Internal/container port: **80**.
+4. Deploy. No environment variables, volumes or secrets are required.
+
+Any other Docker host works the same way (plain VPS, Docker Swarm, Kubernetes, Railway, Fly.io): build the image, expose port 80, and put your TLS proxy or load balancer in front. Because the app is a static SPA, LLM keys are entered in the UI and stored in each visitor's browser `localStorage`; nothing secret is baked into the image. If you also deploy the optional Lambda proxy, set the UI's Base URL and proxy token in the settings panel after the app is live — no rebuild is needed.
+
+**Updating:** push and rebuild (`docker compose up --build`, or redeploy in Easypanel). Hashed asset names change with each build while `index.html` is revalidated, so clients pick up the new version automatically.
+
 ---
 
 ## Environment variables
@@ -353,6 +407,9 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 
 ```
 .
+├── Dockerfile              # Multi-stage build → nginx static image
+├── docker-compose.yml      # Local container run on :8080
+├── nginx.conf              # SPA fallback, caching, gzip, /healthz
 ├── index.html              # Entry HTML (loads /src/main.tsx)
 ├── package.json
 ├── pnpm-lock.yaml
@@ -428,6 +485,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Streaming proxy (`src/lambda/`, `scripts/lambda-local.mjs`, `infra/`): transparent OpenAI/Anthropic/compatible SSE pass-through behind a Function URL, proxy-token gate, client credential stripping, CORS on success/error/preflight, upstream abort on client disconnect, chunk-by-chunk streaming tests, local harness and a SAM template. Deploying is a separate step.
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
+- Container deployment: multi-stage `Dockerfile` (Node 22 → nginx), `nginx.conf` with SPA fallback/caching/gzip/`/healthz`, `docker-compose.yml`, and documented Easypanel steps
 - Plane MCP launcher and documented credentials
 
 ### Planned — in execution order

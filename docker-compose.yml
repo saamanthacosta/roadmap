@@ -1,0 +1,10 @@
+services:
+  roadmap:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: roadmap:local
+    container_name: roadmap
+    ports:
+      - "8080:80"
+    restart: unless-stopped
