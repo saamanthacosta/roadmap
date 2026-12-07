@@ -90,6 +90,52 @@ export interface RoadmapLayout {
 }
 
 /**
+ * Point halfway along a connector's polyline, measured by Euclidean length.
+ *
+ * The graph tooltip anchors here, so a long detour names its edge near an actual
+ * segment instead of at the bounding-box centre, which can land under an
+ * unrelated card. Zero-length segments are skipped; a degenerate route returns
+ * its first point so callers never see `NaN`.
+ */
+export function routeMidpoint(route: RoadmapEdgeRoute): RoadmapRoutePoint {
+  const points = route.points
+  if (points.length === 0) return { x: 0, y: 0 }
+  if (points.length === 1) return { ...points[0] }
+
+  const lengths: number[] = []
+  let total = 0
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const length = Math.hypot(
+      points[index + 1].x - points[index].x,
+      points[index + 1].y - points[index].y,
+    )
+    lengths.push(length)
+    total += length
+  }
+
+  if (total === 0) return { ...points[0] }
+
+  const target = total / 2
+  let travelled = 0
+  for (let index = 0; index < lengths.length; index += 1) {
+    const length = lengths[index]
+    if (length === 0) continue
+    if (travelled + length >= target) {
+      const ratio = (target - travelled) / length
+      const start = points[index]
+      const end = points[index + 1]
+      return {
+        x: start.x + (end.x - start.x) * ratio,
+        y: start.y + (end.y - start.y) * ratio,
+      }
+    }
+    travelled += length
+  }
+
+  return { ...points[points.length - 1] }
+}
+
+/**
  * Compute the level of every node with a longest-path walk.
  *
  * Nodes whose prerequisites are all resolved are placed first, so a node is

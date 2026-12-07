@@ -5,6 +5,7 @@ import {
   HORIZONTAL_GAP,
   VERTICAL_GAP,
   layoutRoadmap,
+  routeMidpoint,
   type RoadmapEdgeRoute,
   type RoadmapLayout,
   type RoadmapLayoutNode,
@@ -596,5 +597,98 @@ describe('layoutRoadmap — implied edge reduction', () => {
     expect(layout.edges).toHaveLength(2)
     expect(Number.isFinite(layout.width)).toBe(true)
     expect(Number.isFinite(layout.height)).toBe(true)
+  })
+})
+
+describe('routeMidpoint', () => {
+  const route = (...points: RoadmapRoutePoint[]): RoadmapEdgeRoute => ({
+    from: 'a',
+    to: 'b',
+    points,
+    multiLevel: false,
+  })
+
+  it('returns the middle of a straight vertical edge', () => {
+    expect(routeMidpoint(route({ x: 0, y: 0 }, { x: 0, y: 100 }))).toEqual({ x: 0, y: 50 })
+  })
+
+  it('lands on the corner of an L-shaped detour at 50% of its length', () => {
+    // Two equal 100 px legs: the midpoint is exactly the corner.
+    expect(
+      routeMidpoint(route({ x: 0, y: 0 }, { x: 0, y: 100 }, { x: 100, y: 100 })),
+    ).toEqual({ x: 0, y: 100 })
+  })
+
+  it('walks a multi-segment corridor detour by Euclidean length', () => {
+    // Legs of 100 + 100 + 100 px; 150 px in is halfway along the horizontal run.
+    const midpoint = routeMidpoint(
+      route(
+        { x: 0, y: 0 },
+        { x: 0, y: 100 },
+        { x: 100, y: 100 },
+        { x: 100, y: 200 },
+      ),
+    )
+    expect(midpoint).toEqual({ x: 50, y: 100 })
+  })
+
+  it('interpolates within a segment for an odd length distribution', () => {
+    // Legs of 10 + 20 + 30 px: 30 px in is exactly the second corner.
+    expect(
+      routeMidpoint(
+        route({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 20 }, { x: 40, y: 20 }),
+      ),
+    ).toEqual({ x: 10, y: 20 })
+
+    // Legs of 10 + 40 px: 25 px in is 15 px along the second leg.
+    expect(
+      routeMidpoint(route({ x: 0, y: 0 }, { x: 0, y: 10 }, { x: 0, y: 50 })),
+    ).toEqual({ x: 0, y: 25 })
+  })
+
+  it('skips duplicate zero-length points', () => {
+    expect(
+      routeMidpoint(route({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 10 })),
+    ).toEqual({ x: 0, y: 5 })
+    expect(
+      routeMidpoint(
+        route({ x: 0, y: 0 }, { x: 0, y: 5 }, { x: 0, y: 5 }, { x: 0, y: 10 }),
+      ),
+    ).toEqual({ x: 0, y: 5 })
+  })
+
+  it('returns the first point for a zero-length route', () => {
+    expect(
+      routeMidpoint(route({ x: 7, y: 3 }, { x: 7, y: 3 }, { x: 7, y: 3 })),
+    ).toEqual({ x: 7, y: 3 })
+  })
+
+  it('handles a degenerate single-point or empty route without NaN', () => {
+    expect(routeMidpoint(route({ x: 5, y: 9 }))).toEqual({ x: 5, y: 9 })
+    const empty = routeMidpoint(route())
+    expect(Number.isFinite(empty.x)).toBe(true)
+    expect(Number.isFinite(empty.y)).toBe(true)
+  })
+
+  it('anchors on the reduced multi-level route of the reported fixture', () => {
+    const layout = layoutRoadmap(reportedFixture())
+    const multiLevel = layout.routes.find((entry) => entry.multiLevel)
+    expect(multiLevel).toBeDefined()
+
+    const midpoint = routeMidpoint(multiLevel!)
+    const onRoute = multiLevel!.points.some((point, index) => {
+      const next = multiLevel!.points[index + 1]
+      if (!next) return false
+      return (
+        midpoint.x >= Math.min(point.x, next.x) &&
+        midpoint.x <= Math.max(point.x, next.x) &&
+        midpoint.y >= Math.min(point.y, next.y) &&
+        midpoint.y <= Math.max(point.y, next.y)
+      )
+    })
+
+    expect(Number.isFinite(midpoint.x)).toBe(true)
+    expect(Number.isFinite(midpoint.y)).toBe(true)
+    expect(onRoute).toBe(true)
   })
 })

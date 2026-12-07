@@ -10,11 +10,17 @@
  * and the details dialog still lists every direct prerequisite. Cards open a
  * native dialog with the node's study details. There is no graph library — the
  * layout is plain arithmetic and the connectors are plain SVG.
+ *
+ * Connectors are first-class interaction targets: a transparent hit path runs
+ * along each route, so hovering, focusing or tapping an edge reveals a tooltip
+ * naming its source and target, accents the connector and rings both endpoint
+ * cards. The hover state is local to each graph instance, so several graphs in
+ * one transcript never light up each other's cards.
  */
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { DIFFICULTY_MESSAGE_KEYS } from '../lib/i18n/translate'
-import { layoutRoadmap } from '../lib/roadmap/layout'
+import { layoutRoadmap, routeMidpoint } from '../lib/roadmap/layout'
 import type { Roadmap, RoadmapDifficulty } from '../lib/roadmap/types'
 import RoadmapNodeDialog from './RoadmapNodeDialog'
 
@@ -22,6 +28,21 @@ const DIFFICULTY_CLASSES: Record<RoadmapDifficulty, string> = {
   beginner: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
   intermediate: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
   advanced: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200',
+}
+
+/** Minimum gap between the tooltip and the canvas edge, in px. */
+const TOOLTIP_MARGIN = 8
+
+/**
+ * How long after a touch `pointerdown` a `focus` event is still treated as part
+ * of that tap. Touch taps focus the hit path before the click fires; focusing
+ * must not activate the edge or the click toggle would immediately undo it.
+ */
+const TOUCH_FOCUS_WINDOW = 750
+
+interface ActiveEdge {
+  from: string
+  to: string
 }
 
 export interface RoadmapGraphProps {
@@ -32,95 +53,280 @@ export default function RoadmapGraph({ roadmap }: RoadmapGraphProps) {
   const { t } = useI18n()
   const layout = useMemo(() => layoutRoadmap(roadmap), [roadmap])
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  const [activeEdge, setActiveEdge] = useState<ActiveEdge | null>(null)
+  // Distinguish a touch tap (toggle) from a mouse click (hover already did it).
+  // The timestamp lets `focus` ignore the focus that a tap fires before its
+  // click, while still activating on later keyboard focus.
+  const lastPointer = useRef<{ type: string; at: number }>({ type: 'mouse', at: 0 })
+  const tooltipRef = useRef<HTMLDivElement>(null)
+  const [tooltipSize, setTooltipSize] = useState({ width: 0, height: 0 })
   // Marker ids are document-global, so each graph instance needs its own.
   const markerId = `roadmap-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const activeMarkerId = `${markerId}-active`
+
+  const titles = useMemo(
+    () => new Map(roadmap.nodes.map((entry) => [entry.id, entry.title])),
+    [roadmap],
+  )
+  const titleFor = (id: string): string => titles.get(id) ?? id
 
   const selectedNode = selectedId
     ? roadmap.nodes.find((node) => node.id === selectedId)
     : undefined
 
+  // A new roadmap invalidates every hovered id.
+  useEffect(() => {
+    setActiveEdge(null)
+  }, [roadmap])
+
+  // Opening the dialog takes over the interaction; drop the transient state.
+  useEffect(() => {
+    if (selectedId !== undefined) setActiveEdge(null)
+  }, [selectedId])
+
+  // Escape clears a hover-only highlight, even when no edge holds focus.
+  useEffect(() => {
+    if (!activeEdge) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setActiveEdge(null)
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [activeEdge])
+
+  // Measure the rendered tooltip so clamping uses its real size.
+  useLayoutEffect(() => {
+    const element = tooltipRef.current
+    if (!element) return
+    const width = element.offsetWidth
+    const height = element.offsetHeight
+    setTooltipSize((current) =>
+      current.width === width && current.height === height ? current : { width, height },
+    )
+  }, [activeEdge, t])
+
+  const activeRoute = activeEdge
+    ? layout.routes.find(
+        (route) => route.from === activeEdge.from && route.to === activeEdge.to,
+      )
+    : undefined
+
+  const tooltipPosition = useMemo(() => {
+    if (!activeRoute) return undefined
+    const anchor = routeMidpoint(activeRoute)
+    const halfWidth = tooltipSize.width / 2
+    const minLeft = halfWidth + TOOLTIP_MARGIN
+    const maxLeft = Math.max(minLeft, layout.width - halfWidth - TOOLTIP_MARGIN)
+    const minTop = tooltipSize.height + TOOLTIP_MARGIN
+    const maxTop = Math.max(minTop, layout.height - TOOLTIP_MARGIN)
+    return {
+      left: Math.min(Math.max(anchor.x, minLeft), maxLeft),
+      top: Math.min(Math.max(anchor.y, minTop), maxTop),
+    }
+  }, [activeRoute, tooltipSize, layout.width, layout.height])
+
+  const toggleEdge = (edge: ActiveEdge) => {
+    setActiveEdge((current) =>
+      current && current.from === edge.from && current.to === edge.to ? null : edge,
+    )
+  }
+
+  // True while a focus event belongs to the tap that is about to click.
+  const isTouchActivation = () => {
+    const pointer = lastPointer.current
+    return pointer.type === 'touch' && Date.now() - pointer.at < TOUCH_FOCUS_WINDOW
+  }
+
   return (
     <div data-testid="roadmap-graph">
-      <header className="mb-3">
-        <h3 className="text-base font-semibold text-fg">{roadmap.title}</h3>
-        <p className="text-xs text-fg-muted">
-          {roadmap.topic} · {t('roadmap.steps', { count: roadmap.nodes.length })} ·{' '}
-          {t('roadmap.selectStep')}
-        </p>
-        {roadmap.summary && (
-          <p className="mt-1 whitespace-pre-wrap text-sm text-fg-body">{roadmap.summary}</p>
-        )}
-      </header>
-
-      <div className="overflow-x-auto pb-1">
-        <div
-          className="relative"
-          style={{ width: layout.width, height: layout.height }}
-        >
-          {layout.routes.length > 0 && (
-            <svg
-              className="pointer-events-none absolute inset-0"
-              width={layout.width}
-              height={layout.height}
-              aria-hidden="true"
-            >
-              <defs>
-                <marker
-                  id={markerId}
-                  viewBox="0 0 6 6"
-                  refX="6"
-                  refY="3"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto"
-                >
-                  <path d="M0,0 L6,3 L0,6 z" fill="rgb(var(--roadmap-edge))" />
-                </marker>
-              </defs>
-              {layout.routes.map((route) => (
-                <path
-                  key={`${route.from}->${route.to}`}
-                  data-testid="roadmap-edge"
-                  data-edge-from={route.from}
-                  data-edge-to={route.to}
-                  data-multi-level={route.multiLevel ? 'true' : undefined}
-                  d={route.points
-                    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
-                    .join(' ')}
-                  fill="none"
-                  stroke="rgb(var(--roadmap-edge))"
-                  strokeWidth={1.5}
-                  strokeLinejoin="round"
-                  markerEnd={`url(#${markerId})`}
-                />
-              ))}
-            </svg>
+      <div>
+        <header className="mb-3">
+          <h3 className="text-base font-semibold text-fg">{roadmap.title}</h3>
+          <p className="text-xs text-fg-muted">
+            {roadmap.topic} · {t('roadmap.steps', { count: roadmap.nodes.length })} ·{' '}
+            {t('roadmap.selectStep')}
+          </p>
+          {roadmap.summary && (
+            <p className="mt-1 whitespace-pre-wrap text-sm text-fg-body">{roadmap.summary}</p>
           )}
+        </header>
 
-          {layout.nodes.map(({ id, node, x, y, width, height }) => (
-            <button
-              key={id}
-              type="button"
-              data-testid="roadmap-node"
-              data-node-id={id}
-              onClick={() => setSelectedId(id)}
-              aria-haspopup="dialog"
-              style={{ position: 'absolute', left: x, top: y, width, height }}
-              className="flex flex-col justify-between rounded-lg border border-gray-200 bg-white p-3 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-blue-500 dark:focus-visible:outline-blue-400"
-            >
-              <span className="line-clamp-2 text-sm font-semibold text-fg">
-                {node.title}
-              </span>
-              <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="text-gray-600 dark:text-gray-300">{node.duration}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 font-medium ${DIFFICULTY_CLASSES[node.difficulty]}`}
+        <div className="overflow-x-auto pb-1">
+          <div
+            className="relative"
+            style={{ width: layout.width, height: layout.height }}
+            onPointerDownCapture={(event) => {
+              // Any press outside a connector hit path dismisses the tooltip.
+              const target = event.target
+              if (
+                target instanceof Element &&
+                target.closest('[data-testid="roadmap-edge-hit"]')
+              ) {
+                return
+              }
+              setActiveEdge(null)
+            }}
+          >
+            {layout.routes.length > 0 && (
+              <svg
+                className="pointer-events-none absolute inset-0"
+                width={layout.width}
+                height={layout.height}
+                role="group"
+                aria-label={t('roadmap.edgesLabel')}
+              >
+                <defs aria-hidden="true">
+                  <marker
+                    id={markerId}
+                    viewBox="0 0 6 6"
+                    refX="6"
+                    refY="3"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto"
+                  >
+                    <path d="M0,0 L6,3 L0,6 z" fill="rgb(var(--roadmap-edge))" />
+                  </marker>
+                  <marker
+                    id={activeMarkerId}
+                    viewBox="0 0 6 6"
+                    refX="6"
+                    refY="3"
+                    markerWidth="6"
+                    markerHeight="6"
+                    orient="auto"
+                  >
+                    <path d="M0,0 L6,3 L0,6 z" fill="rgb(var(--accent))" />
+                  </marker>
+                </defs>
+                {layout.routes.map((route) => {
+                  const edge: ActiveEdge = { from: route.from, to: route.to }
+                  const isActive =
+                    activeEdge?.from === route.from && activeEdge?.to === route.to
+                  const path = route.points
+                    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+                    .join(' ')
+
+                  return (
+                    <g
+                      key={`${route.from}->${route.to}`}
+                      data-testid="roadmap-edge-group"
+                      onPointerEnter={(event) => {
+                        // Touch generates enter/leave around every tap; the click
+                        // toggle owns that interaction instead.
+                        if (event.pointerType !== 'touch') setActiveEdge(edge)
+                      }}
+                      onPointerLeave={(event) => {
+                        if (event.pointerType !== 'touch') setActiveEdge(null)
+                      }}
+                      onPointerDown={(event) => {
+                        lastPointer.current = { type: event.pointerType, at: Date.now() }
+                      }}
+                      onFocus={() => {
+                        // A touch tap focuses the hit path just before clicking;
+                        // let the click toggle own that activation.
+                        if (!isTouchActivation()) setActiveEdge(edge)
+                      }}
+                      onBlur={() => setActiveEdge(null)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') setActiveEdge(null)
+                      }}
+                      onClick={() => {
+                        if (!isTouchActivation()) return
+                        toggleEdge(edge)
+                        // The tap is complete; later focus (keyboard, dialog)
+                        // must activate the edge again.
+                        lastPointer.current = { type: 'touch', at: 0 }
+                      }}
+                    >
+                      <path
+                        aria-hidden="true"
+                        data-testid="roadmap-edge"
+                        data-edge-from={route.from}
+                        data-edge-to={route.to}
+                        data-multi-level={route.multiLevel ? 'true' : undefined}
+                        d={path}
+                        fill="none"
+                        stroke={isActive ? 'rgb(var(--accent))' : 'rgb(var(--roadmap-edge))'}
+                        strokeWidth={isActive ? 2.5 : 1.5}
+                        strokeLinejoin="round"
+                        markerEnd={`url(#${isActive ? activeMarkerId : markerId})`}
+                      />
+                      <path
+                        data-testid="roadmap-edge-hit"
+                        d={path}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={12}
+                        strokeLinejoin="round"
+                        style={{ pointerEvents: 'stroke' }}
+                        tabIndex={0}
+                        role="img"
+                        aria-label={t('roadmap.edgeAriaLabel', {
+                          from: titleFor(route.from),
+                          to: titleFor(route.to),
+                        })}
+                      />
+                    </g>
+                  )
+                })}
+              </svg>
+            )}
+
+            {layout.nodes.map(({ id, node, x, y, width, height }) => {
+              const highlighted =
+                activeRoute !== undefined &&
+                (activeRoute.from === id || activeRoute.to === id)
+
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid="roadmap-node"
+                  data-node-id={id}
+                  onClick={() => setSelectedId(id)}
+                  aria-haspopup="dialog"
+                  style={{ position: 'absolute', left: x, top: y, width, height }}
+                  className={`flex flex-col justify-between rounded-lg border border-gray-200 bg-white p-3 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-blue-500 dark:focus-visible:outline-blue-400 ${
+                    highlighted
+                      ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface-raised'
+                      : ''
+                  }`}
                 >
-                  {t(DIFFICULTY_MESSAGE_KEYS[node.difficulty])}
-                </span>
-              </span>
-            </button>
-          ))}
+                  <span className="line-clamp-2 text-sm font-semibold text-fg">
+                    {node.title}
+                  </span>
+                  <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-gray-600 dark:text-gray-300">{node.duration}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-medium ${DIFFICULTY_CLASSES[node.difficulty]}`}
+                    >
+                      {t(DIFFICULTY_MESSAGE_KEYS[node.difficulty])}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+
+            {activeRoute && tooltipPosition && (
+              <div
+                ref={tooltipRef}
+                role="tooltip"
+                data-testid="roadmap-edge-tooltip"
+                style={{
+                  left: tooltipPosition.left,
+                  top: tooltipPosition.top,
+                  transform: 'translate(-50%, -100%)',
+                }}
+                className="pointer-events-none absolute z-20 max-w-[16rem] rounded-md border border-border bg-surface-raised px-2.5 py-1.5 text-xs font-medium leading-snug text-fg shadow-lg"
+              >
+                {t('roadmap.edgeTooltip', {
+                  from: titleFor(activeRoute.from),
+                  to: titleFor(activeRoute.to),
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
