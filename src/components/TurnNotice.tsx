@@ -12,26 +12,12 @@
  * `--status-warning`, `--surface-raised` and `--border`.
  */
 import type { ProviderErrorCode } from '../lib/llm/types'
-import {
-  describeProviderFailure,
-  type ProviderFailureKind,
-} from '../lib/llm/error-hints'
+import { describeProviderFailure } from '../lib/llm/error-hints'
+import { PROVIDER_FAILURE_HINT_KEYS } from '../lib/llm/hint-keys'
 import { useI18n } from '../lib/i18n/i18n-context'
-import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 
-const HINT_KEYS: Record<ProviderFailureKind, MessageKey> = {
-  'missing-key': 'chat.errorHint.missingKey',
-  auth: 'chat.errorHint.auth',
-  model: 'chat.errorHint.model',
-  'base-url': 'chat.errorHint.baseUrl',
-  network: 'chat.errorHint.network',
-  timeout: 'chat.errorHint.timeout',
-  'rate-limit': 'chat.errorHint.rateLimit',
-  provider: 'chat.errorHint.provider',
-  generic: 'chat.errorHint.generic',
-}
-
-function NoticeIcon({ className }: { className: string }) {
+/** Warning/error glyph shared with the settings validation card. */
+export function NoticeIcon({ className }: { className: string }) {
   return (
     <svg
       aria-hidden="true"
@@ -102,7 +88,7 @@ export default function TurnNotice({
         <NoticeIcon className="mt-0.5 h-4 w-4 shrink-0" />
         <span>{t('chat.errorTitle')}</span>
       </p>
-      <p className="mt-1 pl-6 text-fg-body">{t(HINT_KEYS[hint.kind])}</p>
+      <p className="mt-1 pl-6 text-fg-body">{t(PROVIDER_FAILURE_HINT_KEYS[hint.kind])}</p>
       {status !== undefined && (
         <p className="mt-1 pl-6 text-xs text-fg-muted">
           {t('chat.errorStatus', { status })}

@@ -25,6 +25,7 @@ This is the part most likely to get lost, so it is written down before any code 
 The persistence contract (ROADMAP-17):
 
 - **Round-trip:** Save normalizes and writes provider, key/token, base URL and model; reloading restores all four. Save leaves the modal open, so the check is Save → close → reload.
+- **Test configuration:** a secondary button beside Save sends one tiny streaming request using the *draft* provider, key, model and Base URL, so unsaved edits can be checked before saving. It has its own ~12 s budget (the transport's 60 s only bounds connection/headers), aborts on close/edit/Clear key, and reports the resolved model and elapsed time on success or the same cause-specific hint as the in-chat error card on failure. A successful test never saves, never clears the dirty cue, and stays visible when Save is pressed afterwards.
 - **Fallbacks:** corrupt JSON, a missing/unknown `version`, an unknown provider id or missing fields fall back to registry defaults without throwing. A payload written by an earlier build with the same `v1` key still loads.
 - **Plaintext caveat:** the key is stored in plaintext `localStorage` (see [Security notes](#security-notes--read-before-pasting-a-real-key)). Clearing the key persists immediately.
 - **Write failures / private mode:** when storage is blocked, absent or full, settings stay in memory for the session and the panel shows a non-blocking "won't persist in this browser" notice; nothing crashes.
@@ -449,6 +450,9 @@ The proxy reads its own variables from the Lambda environment (or the local harn
         │   ├── sse.ts               # SSE frame parser
         │   ├── errors.ts            # HTTP/transport failures → typed ProviderError
         │   ├── transport.ts         # fetch + AbortSignal passthrough + request timeout
+        │   ├── validate.ts          # Draft-only one-shot config check with its own whole-request budget
+        │   ├── error-hints.ts       # Cause-specific failure classification shared by chat + settings
+        │   ├── hint-keys.ts         # ProviderFailureKind → chat.errorHint.* message keys
         │   └── *.test.ts            # Vitest conformance + unit tests
         ├── roadmap/         # Structured-output contract + renderer core (ROADMAP-2/3)
         │   ├── types.ts             # Roadmap, RoadmapNode, RoadmapParseResult, roadmapEdges()
@@ -482,6 +486,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 - Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `ROADMAP_SYSTEM_PROMPT`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
 - Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
 - Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key-or-token/model/base-URL inputs driven by the registry, base URL editable for every provider, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`, and a hardened persistence contract — storage probe and `persisted` result, non-blocking "won't persist" notice, and field-level draft reconciliation that keeps edited fields while adopting untouched ones from Clear key or a cross-tab save
+- Configuration test (`src/lib/llm/validate.ts`, `src/components/SettingsPanel.tsx`): a draft-only **Test configuration** action sends one tiny streaming request with its own ~12 s budget, reuses the chat error hints and reports the resolved model plus elapsed time on success or a cause-specific failure with HTTP status and provider detail; edits, closing the modal or clearing the key abort silently, and Save is unchanged
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Streaming proxy (`src/lambda/`, `scripts/lambda-local.mjs`, `infra/`): transparent OpenAI/Anthropic/compatible SSE pass-through behind a Function URL, proxy-token gate, client credential stripping, CORS on success/error/preflight, upstream abort on client disconnect, chunk-by-chunk streaming tests, local harness and a SAM template. Deploying is a separate step.
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)

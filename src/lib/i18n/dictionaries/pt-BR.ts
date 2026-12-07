@@ -107,6 +107,10 @@ export const ptBR: Record<MessageKey, string> = {
   'settings.storageNote':
     'As chaves salvas ficam apenas neste navegador — são armazenadas no localStorage e enviadas somente para a URL base acima. Com o proxy, essa URL é sua e a chave do provedor fica no servidor.',
   'settings.save': 'Salvar',
+  'settings.test': 'Testar configuração',
+  'settings.testing': 'Testando…',
+  'settings.testSuccess': 'Conexão OK — o modelo {model} respondeu em {seconds} s',
+  'settings.testFailed': 'Falha no teste',
   'settings.unsaved': 'Alterações não salvas',
   'settings.saved': 'Salvo',
   'settings.saveFailed': 'Falha ao salvar',

@@ -108,6 +108,10 @@ export const enUS = {
   'settings.storageNote':
     'Saved keys live in this browser only — they are stored in localStorage and sent only to the Base URL above. With the proxy, that URL is yours and the provider key stays on the server.',
   'settings.save': 'Save',
+  'settings.test': 'Test configuration',
+  'settings.testing': 'Testing…',
+  'settings.testSuccess': 'Connection OK — model {model} responded in {seconds} s',
+  'settings.testFailed': 'Test failed',
   'settings.unsaved': 'Unsaved changes',
   'settings.saved': 'Saved',
   'settings.saveFailed': 'Save failed',
