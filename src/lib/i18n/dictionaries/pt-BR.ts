@@ -38,8 +38,30 @@ export const ptBR: Record<MessageKey, string> = {
   'chat.drafting': 'Montando seu roteiro…',
   'chat.refining': 'Refinando…',
   'chat.stopped': 'Interrompido antes do roteiro ficar pronto.',
-  'chat.error': 'A resposta falhou antes do roteiro ficar pronto.',
   'chat.viewRawReply': 'Ver resposta bruta',
+  'chat.errorTitle': 'Não foi possível falar com o provedor',
+  'chat.errorHint.missingKey':
+    'Este provedor exige uma chave de API. Adicione-a nas configurações de IA para continuar.',
+  'chat.errorHint.auth':
+    'O provedor rejeitou suas credenciais. Verifique a chave de API ou o token de proxy.',
+  'chat.errorHint.model':
+    'O nome do modelo não foi aceito. Verifique o campo Modelo nas configurações de IA.',
+  'chat.errorHint.baseUrl':
+    'A URL base parece incorreta. Verifique se ela aponta para o provedor e termina em /v1 quando necessário.',
+  'chat.errorHint.network':
+    'Não foi possível alcançar o endpoint. Verifique a conexão, o servidor e o CORS.',
+  'chat.errorHint.timeout': 'O provedor demorou demais para responder. Tente novamente em instantes.',
+  'chat.errorHint.rateLimit':
+    'O provedor limitou a requisição. Aguarde um momento e tente novamente.',
+  'chat.errorHint.provider':
+    'O provedor falhou ao concluir a requisição. Tente novamente em instantes.',
+  'chat.errorHint.generic':
+    'Verifique o Modelo e a URL base nas configurações de IA e tente novamente.',
+  'chat.errorStatus': 'HTTP {status}',
+  'chat.errorDetailSummary': 'Detalhes do provedor',
+  'chat.openSettings': 'Abrir configurações de IA',
+  'chat.warningTitle': 'Esta resposta não é um roteiro válido',
+  'chat.warningHint': 'Exibindo a resposta como texto. Envie novamente para tentar de novo.',
 
   'composer.ariaLabel': 'Pergunte sobre seu tópico de estudo',
   'composer.placeholder': 'Pergunte sobre seu tópico de estudo...',
@@ -55,9 +77,6 @@ export const ptBR: Record<MessageKey, string> = {
 
   'roadmap.steps.one': '{count} etapa',
   'roadmap.steps.other': '{count} etapas',
-  'roadmap.parsed.one': 'Roteiro analisado: {count} etapa',
-  'roadmap.parsed.other': 'Roteiro analisado: {count} etapas',
-  'roadmap.invalid': 'A resposta não é um roteiro válido — exibindo como texto.',
   'roadmap.selectStep': 'selecione uma etapa para detalhes',
   'roadmap.edgeTooltip': '{from} → {to}',
   'roadmap.edgeAriaLabel': 'Pré-requisito: {from} para {to}',
@@ -103,11 +122,4 @@ export const ptBR: Record<MessageKey, string> = {
   'dialog.none': 'Nenhum',
   'dialog.prerequisites': 'Pré-requisitos',
   'dialog.noPrerequisites': 'Nenhum — esta é uma etapa inicial.',
-
-  'errors.auth': 'Falha na autenticação — verifique sua chave de API.',
-  'errors.rate_limit': 'Limite de requisições do provedor — aguarde um momento e tente novamente.',
-  'errors.network': 'Erro de rede — verifique sua conexão e tente novamente.',
-  'errors.bad_request': 'A requisição foi rejeitada — verifique as configurações do provedor.',
-  'errors.provider': 'O provedor retornou um erro — tente novamente.',
-  'errors.generic': 'Algo deu errado ao receber a resposta — tente novamente.',
 }

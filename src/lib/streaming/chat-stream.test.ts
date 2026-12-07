@@ -246,6 +246,48 @@ describe('createChatStream — error mapping', () => {
     expect(final.error).not.toMatch(/ProviderError|\.ts:|stack/i)
   })
 
+  it('carries the provider body, status and raw message on a terminal error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(`bad\u0000key ${'x'.repeat(1000)}`, { status: 401 })),
+    )
+
+    const stream = createChatStream({
+      providerId: 'openai',
+      config: { apiKey: 'k', model: 'm' },
+      request,
+      scheduler: syncScheduler,
+    })
+
+    const final = await stream.start()
+    expect(final.status).toBe('error')
+    expect(final.errorCode).toBe('auth')
+    expect(final.errorStatus).toBe(401)
+    expect(final.errorDetail).toHaveLength(500)
+    expect(final.errorDetail).not.toContain('\u0000')
+    expect(final.errorMessage).toContain('HTTP 401')
+  })
+
+  it('keeps the raw message for a pre-request missing key, with no status or body', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const stream = createChatStream({
+      providerId: 'openai',
+      config: {},
+      request,
+      scheduler: syncScheduler,
+    })
+
+    const final = await stream.start()
+    expect(final.status).toBe('error')
+    expect(final.errorCode).toBe('auth')
+    expect(final.errorMessage).toContain('requires an API key')
+    expect(final.errorStatus).toBeUndefined()
+    expect(final.errorDetail).toBeUndefined()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('surfaces a mid-stream transport failure while preserving the partial text', async () => {
     const body = openStreamResponse()
     vi.stubGlobal('fetch', vi.fn(async () => body.response))

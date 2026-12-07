@@ -10,15 +10,14 @@ import { useI18n } from '../lib/i18n/i18n-context'
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import type { StreamProgressPhase } from '../lib/streaming/stream-phase'
 
-/** Progress phases plus the compact terminal error card. */
-export type StreamingStatusPhase = StreamProgressPhase | 'error'
+/** Progress phases. Terminal failures are rendered by `TurnNotice`, not here. */
+export type StreamingStatusPhase = StreamProgressPhase
 
 const LABEL_KEYS: Record<StreamingStatusPhase, MessageKey> = {
   thinking: 'chat.thinking',
   drafting: 'chat.drafting',
   refining: 'chat.refining',
   stopped: 'chat.stopped',
-  error: 'chat.error',
 }
 
 const ACTIVE_PHASES: Record<StreamingStatusPhase, boolean> = {
@@ -26,7 +25,6 @@ const ACTIVE_PHASES: Record<StreamingStatusPhase, boolean> = {
   drafting: true,
   refining: true,
   stopped: false,
-  error: false,
 }
 
 export interface StreamingStatusProps {

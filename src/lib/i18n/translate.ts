@@ -5,7 +5,6 @@
  * out of the component lets the dictionary contract be unit-tested without a
  * DOM or React renderer.
  */
-import type { ProviderErrorCode } from '../llm/types'
 import type { RoadmapDifficulty } from '../roadmap/types'
 import { enUS, type MessageKey } from './dictionaries/en-US'
 
@@ -13,28 +12,13 @@ import { enUS, type MessageKey } from './dictionaries/en-US'
 export type TranslationParams = Record<string, string | number>
 
 /** Keys whose `.one` / `.other` variants are selected from `params.count`. */
-export type PluralKey = 'roadmap.steps' | 'roadmap.parsed'
+export type PluralKey = 'roadmap.steps'
 
 /** Any key `t()` accepts: a concrete message or a plural base. */
 export type TranslationKey = MessageKey | PluralKey
 
 /** A complete dictionary: every key, no extras. */
 export type Dictionary = Record<MessageKey, string>
-
-/** Dictionary key for every streaming failure category, including the generic one. */
-export const ERROR_MESSAGE_KEYS: Record<ProviderErrorCode | 'generic', MessageKey> = {
-  auth: 'errors.auth',
-  rate_limit: 'errors.rate_limit',
-  network: 'errors.network',
-  bad_request: 'errors.bad_request',
-  provider: 'errors.provider',
-  generic: 'errors.generic',
-}
-
-/** Map a terminal stream error code onto its localized message key. */
-export function errorMessageKey(code?: ProviderErrorCode): MessageKey {
-  return code ? ERROR_MESSAGE_KEYS[code] : ERROR_MESSAGE_KEYS.generic
-}
 
 /** Roadmap difficulty enum → localized badge key. */
 export const DIFFICULTY_MESSAGE_KEYS: Record<RoadmapDifficulty, MessageKey> = {

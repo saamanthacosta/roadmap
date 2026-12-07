@@ -52,6 +52,14 @@ export interface RoadmapChatMessage extends ChatMessage {
    * error or done) to keep its compact presentation across follow-ups.
    */
   streamStatus?: ChatStreamStatus
+  /** Machine-readable failure category for this turn (only on `error`). */
+  errorCode?: ProviderErrorCode
+  /** Provider body for this turn's disclosure (only on `error`). */
+  errorDetail?: string
+  /** Raw `ProviderError.message` for hint classification only, never rendered. */
+  errorMessage?: string
+  /** HTTP status for this turn's `HTTP N` line (only on `error`). */
+  errorStatus?: number
 }
 
 export interface UseChatStream {
@@ -68,10 +76,6 @@ export interface UseChatStream {
   streaming: boolean
   /** Accumulated text for the in-flight assistant turn; `''` while idle. */
   text: string
-  /** Plain-language message, present only when `status === 'error'`. */
-  error?: string
-  /** Machine-readable failure category, when the engine could derive one. */
-  errorCode?: ProviderErrorCode
   /** Normalized stop reason once the provider reported one. */
   stopReason?: StopReason
   /** Append a user turn and stream the reply. Blank input is ignored. */
@@ -90,59 +94,107 @@ export function toProviderConfig(settings: LlmSettings): ProviderConfig {
 }
 
 /**
+ * One engine snapshot, including the optional terminal error metadata.
+ *
+ * Tests and callers may pass just `{ status, text }`; the error fields are only
+ * read when the status is `error`.
+ */
+export type StreamUpdate = Pick<ChatStreamState, 'status' | 'text'> &
+  Partial<Pick<ChatStreamState, 'errorCode' | 'errorDetail' | 'errorMessage' | 'errorStatus'>>
+
+/** Build the trailing assistant turn from one update. */
+function turnFromUpdate(update: StreamUpdate, content: string): RoadmapChatMessage {
+  const turn: RoadmapChatMessage = {
+    role: 'assistant',
+    content,
+    streamStatus: update.status,
+  }
+  if (update.status === 'error') {
+    if (update.errorCode) turn.errorCode = update.errorCode
+    if (update.errorDetail) turn.errorDetail = update.errorDetail
+    if (update.errorMessage) turn.errorMessage = update.errorMessage
+    if (update.errorStatus !== undefined) turn.errorStatus = update.errorStatus
+  }
+  return turn
+}
+
+/** True when two assistant turns would render identically. */
+function sameTurn(a: RoadmapChatMessage, b: RoadmapChatMessage): boolean {
+  return (
+    a.role === b.role &&
+    a.content === b.content &&
+    a.streamStatus === b.streamStatus &&
+    a.roadmap === b.roadmap &&
+    a.roadmapError === b.roadmapError &&
+    a.errorCode === b.errorCode &&
+    a.errorDetail === b.errorDetail &&
+    a.errorMessage === b.errorMessage &&
+    a.errorStatus === b.errorStatus
+  )
+}
+
+/**
  * Fold a streaming update into the trailing assistant turn.
  *
  * `send` reserves an empty assistant placeholder as the last message; this grows
  * its `content` to the accumulated text so the reply renders token-by-token
  * instead of appearing only once the stream settles. Each update also records
- * the turn's `streamStatus` so a settled turn keeps its terminal presentation
- * after a follow-up. Terminal updates that kept no text (aborted or failed
- * before the first token) drop the placeholder so history stays clean, and
- * messages that would not change are returned as-is so React can skip the
- * re-render.
+ * the turn's `streamStatus` and, on a terminal `error`, the provider metadata
+ * that the in-chat card needs. An error that kept no text still owns its turn so
+ * the card has a home; aborted or failed-before-first-token `done`/`stopped`
+ * placeholders are dropped so history stays clean. Messages that would not
+ * change are returned as-is so React can skip the re-render.
  */
 export function applyStreamUpdate(
   messages: RoadmapChatMessage[],
-  state: Pick<ChatStreamState, 'status' | 'text'>,
+  state: StreamUpdate,
 ): RoadmapChatMessage[] {
   const last = messages[messages.length - 1]
   if (!last || last.role !== 'assistant') return messages
 
   if (state.text.length === 0) {
-    const settled = state.status === 'done' || state.status === 'stopped' || state.status === 'error'
+    if (state.status === 'error') {
+      const next = turnFromUpdate(state, '')
+      if (sameTurn(last, next)) return messages
+      return [...messages.slice(0, -1), next]
+    }
+    const settled = state.status === 'done' || state.status === 'stopped'
     if (settled) return messages.slice(0, -1)
     if (last.content === '' && last.streamStatus === state.status) return messages
-    const next = messages.slice()
-    next[next.length - 1] = { role: 'assistant', content: '', streamStatus: state.status }
-    return next
+    return [...messages.slice(0, -1), turnFromUpdate(state, '')]
   }
 
-  if (last.content === state.text && last.streamStatus === state.status) return messages
-  const next = messages.slice()
-  next[next.length - 1] = {
-    role: 'assistant',
-    content: state.text,
-    streamStatus: state.status,
-  }
-  return next
+  const next = turnFromUpdate(state, state.text)
+  if (sameTurn(last, next)) return messages
+  return [...messages.slice(0, -1), next]
 }
+
+/** Fields that exist only for the view and must never reach a provider. */
+const UI_ONLY_FIELDS = [
+  'roadmap',
+  'roadmapError',
+  'streamStatus',
+  'errorCode',
+  'errorDetail',
+  'errorMessage',
+  'errorStatus',
+] as const
 
 /**
  * Assemble the request messages for one turn.
  *
  * The visible history is mapped down to `{ role, content }` so UI-only fields
- * (`roadmap`, `roadmapError`, `streamStatus`) never reach a provider. The system
- * prompt goes first and only into the request. When there is no prompt and
- * nothing to strip, the history is returned untouched so React state cannot be
- * mutated.
+ * (`roadmap`, `roadmapError`, `streamStatus` and the per-turn error metadata)
+ * never reach a provider. The system prompt goes first and only into the
+ * request. When there is no prompt and nothing to strip, the history is
+ * returned untouched so React state cannot be mutated.
  */
 export function buildRequestMessages(
   messages: RoadmapChatMessage[],
   systemPrompt?: string,
 ): ChatMessage[] {
-  const hasUiFields = messages.some(
-    (message) =>
-      'roadmap' in message || 'roadmapError' in message || 'streamStatus' in message,
+  const hasUiFields = messages.some((message) =>
+    UI_ONLY_FIELDS.some((field) => field in message),
   )
   const prompt = systemPrompt?.trim() ? systemPrompt : undefined
 
@@ -205,6 +257,12 @@ export function applyRoadmapFinalization(
     role: 'assistant',
     content: last.content,
     streamStatus: state.status,
+    // Keep the terminal error metadata `applyStreamUpdate` attached so the card
+    // survives finalization.
+    ...(last.errorCode ? { errorCode: last.errorCode } : {}),
+    ...(last.errorDetail ? { errorDetail: last.errorDetail } : {}),
+    ...(last.errorMessage ? { errorMessage: last.errorMessage } : {}),
+    ...(last.errorStatus !== undefined ? { errorStatus: last.errorStatus } : {}),
     ...finalization,
   }
   return next
@@ -224,8 +282,6 @@ export function useChatStream(
   const [messages, setMessages] = useState<RoadmapChatMessage[]>([])
   const [status, setStatus] = useState<ChatStreamStatus>('idle')
   const [text, setText] = useState('')
-  const [error, setError] = useState<string | undefined>(undefined)
-  const [errorCode, setErrorCode] = useState<ProviderErrorCode | undefined>(undefined)
   const [stopReason, setStopReason] = useState<StopReason | undefined>(undefined)
 
   // The active stream, so `stop()` can abort it, plus a synchronous in-flight
@@ -244,8 +300,6 @@ export function useChatStream(
       // request starts (empty text = loading) and fills in token-by-token.
       setMessages([...history, { role: 'assistant', content: '' }])
       setText('')
-      setError(undefined)
-      setErrorCode(undefined)
       setStopReason(undefined)
       setStatus('streaming')
 
@@ -256,8 +310,6 @@ export function useChatStream(
         onUpdate: (state: ChatStreamState) => {
           setText(state.text)
           setStatus(state.status)
-          setError(state.error)
-          setErrorCode(state.errorCode)
           setStopReason(state.stopReason)
           // Grow the trailing assistant card in place on every coalesced flush,
           // so the reply is visible token-by-token while it streams.
@@ -271,8 +323,6 @@ export function useChatStream(
         streamRef.current = undefined
         setText(final.text)
         setStatus(final.status)
-        setError(final.error)
-        setErrorCode(final.errorCode)
         setStopReason(final.stopReason)
         // Fold the settled text and its roadmap onto the assistant turn that
         // produced them. Prior turns keep their own graph.
@@ -293,8 +343,6 @@ export function useChatStream(
     status,
     streaming: status === 'streaming',
     text,
-    error,
-    errorCode,
     stopReason,
     send,
     stop,

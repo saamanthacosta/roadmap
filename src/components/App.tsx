@@ -3,9 +3,9 @@ import AppHeader from './AppHeader'
 import RoadmapGraph from './RoadmapGraph'
 import SettingsModal from './SettingsModal'
 import StreamingStatus from './StreamingStatus'
+import TurnNotice from './TurnNotice'
 import { ROADMAP_SYSTEM_PROMPT } from '../lib/roadmap/prompt'
 import { useI18n } from '../lib/i18n/i18n-context'
-import { errorMessageKey } from '../lib/i18n/translate'
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { resolveProvider } from '../lib/settings/llm-settings'
 import { useLlmSettings } from '../lib/settings/use-llm-settings'
@@ -51,13 +51,14 @@ function nearestPriorUserContent(
  * Streaming text is never rendered directly (it is JSON), so a settled turn
  * that is not a roadmap still lets the user inspect the exact reply.
  */
-function RawReply({ content }: { content: string }) {
+function RawReply({ content, reason }: { content: string; reason?: string }) {
   const { t } = useI18n()
   return (
     <details className="text-xs text-fg-muted">
       <summary className="cursor-pointer select-none font-medium">
         {t('chat.viewRawReply')}
       </summary>
+      {reason && <p className="mt-2">{reason}</p>}
       <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-fg-body dark:bg-gray-950 dark:ring-1 dark:ring-gray-800">
         {content}
       </pre>
@@ -79,10 +80,9 @@ export default function App() {
     externalUpdate,
     dismissExternalUpdate,
   } = useLlmSettings()
-  const { messages, streaming, text, status, error, errorCode, send, stop } = useChatStream(
-    settings,
-    { systemPrompt: ROADMAP_SYSTEM_PROMPT },
-  )
+  const { messages, streaming, text, status, send, stop } = useChatStream(settings, {
+    systemPrompt: ROADMAP_SYSTEM_PROMPT,
+  })
 
   // Auto-scroll follows new streamed content unless the user has scrolled up.
   const transcriptRef = useRef<HTMLElement | null>(null)
@@ -128,13 +128,6 @@ export default function App() {
     e.preventDefault()
     if (canSend) handleSend()
   }
-
-  // The composer notices describe the latest reply only, so they come from the
-  // trailing assistant turn. Earlier turns keep their own roadmaps untouched.
-  const lastMessage = messages[messages.length - 1]
-  const lastReply = lastMessage?.role === 'assistant' ? lastMessage : undefined
-  const roadmap = lastReply?.roadmap
-  const roadmapError = lastReply?.roadmapError
 
   const providerLabel = resolveProvider(settings.providerId).label
   const canSend = isConfigured && !streaming && message.trim().length > 0
@@ -231,11 +224,23 @@ export default function App() {
                       </div>
                     ) : phase === 'invalid' ? (
                       // A settled reply that is not a graph keeps its readable
-                      // text fallback; the amber hint lives in the footer.
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      // text fallback; the warning and parser reason stay with
+                      // the turn that produced them.
+                      <div className="space-y-2">
+                        <TurnNotice variant="warning" />
+                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                        <RawReply content={msg.content} reason={msg.roadmapError} />
+                      </div>
                     ) : phase === 'error' ? (
                       <div className="space-y-2">
-                        <StreamingStatus phase="error" />
+                        <TurnNotice
+                          variant="error"
+                          code={msg.errorCode}
+                          status={msg.errorStatus}
+                          detail={msg.errorDetail}
+                          message={msg.errorMessage}
+                          onOpenSettings={() => setSettingsOpen(true)}
+                        />
                         {msg.content ? <RawReply content={msg.content} /> : null}
                       </div>
                     ) : isStreamProgressPhase(phase) ? (
@@ -320,25 +325,6 @@ export default function App() {
                 {t('composer.unconfiguredSettings')}
               </button>{' '}
               {t('composer.unconfiguredSuffix')}
-            </p>
-          )}
-          {roadmap && (
-            <p data-testid="roadmap-status" className="mt-2 text-sm text-status-success">
-              {t('roadmap.parsed', { count: roadmap.nodes.length })}
-            </p>
-          )}
-          {roadmapError && (
-            <p
-              data-testid="roadmap-status"
-              title={roadmapError}
-              className="mt-2 text-sm text-status-warning"
-            >
-              {t('roadmap.invalid')}
-            </p>
-          )}
-          {error && (
-            <p data-testid="composer-error" role="alert" className="mt-2 text-sm text-status-danger">
-              {t(errorMessageKey(errorCode))}
             </p>
           )}
         </div>

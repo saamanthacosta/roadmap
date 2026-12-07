@@ -129,6 +129,32 @@ describe('buildRequestMessages', () => {
       expect(Object.keys(message).sort()).toEqual(['content', 'role'])
     }
   })
+
+  it('strips the per-turn error metadata from every message', () => {
+    const withError: RoadmapChatMessage[] = [
+      user('hi'),
+      {
+        role: 'assistant',
+        content: '',
+        streamStatus: 'error',
+        errorCode: 'auth',
+        errorDetail: '{"error":"invalid key"}',
+        errorMessage: 'Provider request failed with HTTP 401',
+        errorStatus: 401,
+      },
+    ]
+
+    const request = buildRequestMessages(withError, 'SYSTEM')
+
+    expect(request).toEqual([
+      { role: 'system', content: 'SYSTEM' },
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: '' },
+    ])
+    for (const message of request) {
+      expect(Object.keys(message).sort()).toEqual(['content', 'role'])
+    }
+  })
 })
 
 describe('finalizeRoadmap', () => {
@@ -316,6 +342,34 @@ describe('applyRoadmapFinalization — per-turn roadmaps', () => {
       })
     },
   )
+
+  it('preserves terminal error metadata through finalization and a follow-up', () => {
+    let messages: RoadmapChatMessage[] = [user('one'), assistant('')]
+    messages = applyStreamUpdate(messages, {
+      status: 'error',
+      text: '',
+      errorCode: 'auth',
+      errorMessage: 'Provider request failed with HTTP 401',
+      errorStatus: 401,
+    })
+    messages = applyRoadmapFinalization(messages, { status: 'error', text: '' })
+
+    expect(messages[1]).toMatchObject({
+      streamStatus: 'error',
+      errorCode: 'auth',
+      errorStatus: 401,
+    })
+
+    // A follow-up reserves a new trailing turn and must not erase the old card.
+    messages = [...messages, user('two'), assistant('')]
+    messages = applyStreamUpdate(messages, { status: 'streaming', text: 'next' })
+
+    expect(messages[1]).toMatchObject({
+      streamStatus: 'error',
+      errorCode: 'auth',
+      errorStatus: 401,
+    })
+  })
 })
 
 describe('applyStreamUpdate — token-by-token rendering', () => {
@@ -389,13 +443,76 @@ describe('applyStreamUpdate — settle', () => {
     },
   )
 
-  it.each(['stopped', 'error', 'done'] as const)(
-    'drops the empty placeholder on %s so history stays clean',
+  it.each(['stopped', 'done'] as const)(
+    'drops the empty %s placeholder so history stays clean',
     (status) => {
       const history = [user('hi'), assistant('')]
       expect(applyStreamUpdate(history, { status, text: '' })).toEqual([user('hi')])
     },
   )
+
+  it('keeps the empty error placeholder and attaches its metadata', () => {
+    const history = [user('hi'), assistant('')]
+
+    expect(
+      applyStreamUpdate(history, {
+        status: 'error',
+        text: '',
+        errorCode: 'auth',
+        errorDetail: 'bad key',
+        errorMessage: 'Provider request failed with HTTP 401',
+        errorStatus: 401,
+      }),
+    ).toEqual([
+      user('hi'),
+      {
+        role: 'assistant',
+        content: '',
+        streamStatus: 'error',
+        errorCode: 'auth',
+        errorDetail: 'bad key',
+        errorMessage: 'Provider request failed with HTTP 401',
+        errorStatus: 401,
+      },
+    ])
+  })
+
+  it('attaches error metadata to a terminal error that kept partial text', () => {
+    const history = [user('hi'), assistant('partial')]
+
+    expect(
+      applyStreamUpdate(history, {
+        status: 'error',
+        text: 'partial',
+        errorCode: 'network',
+        errorMessage: 'Network request failed',
+      }),
+    ).toEqual([
+      user('hi'),
+      {
+        role: 'assistant',
+        content: 'partial',
+        streamStatus: 'error',
+        errorCode: 'network',
+        errorMessage: 'Network request failed',
+      },
+    ])
+  })
+
+  it('does not attach error metadata to a non-error update', () => {
+    const history = [user('hi'), assistant('')]
+    const next = applyStreamUpdate(history, {
+      status: 'streaming',
+      text: 'partial',
+      errorCode: 'auth',
+    })
+
+    expect(next[1]).toEqual({
+      role: 'assistant',
+      content: 'partial',
+      streamStatus: 'streaming',
+    })
+  })
 
   it('ignores updates when there is no trailing assistant turn', () => {
     const history = [user('hi')]

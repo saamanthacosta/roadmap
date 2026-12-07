@@ -16,6 +16,7 @@
  * - the partial text is preserved on a mid-stream error, so the caller can retry;
  * - every failure becomes a plain-language message, never a raw stack trace.
  */
+import { sanitizeDetail } from '../llm/errors'
 import { getProvider } from '../llm/registry'
 import {
   ProviderError,
@@ -43,6 +44,15 @@ export interface ChatStreamState {
    * failure so the UI can pick its own localized fallback.
    */
   errorCode?: ProviderErrorCode
+  /** Provider response body, trimmed and capped, for the card's disclosure. */
+  errorDetail?: string
+  /**
+   * Raw `ProviderError.message`, trimmed and capped. Used only to classify the
+   * hint (missing key vs. timeout vs. …) and never rendered.
+   */
+  errorMessage?: string
+  /** HTTP status, when the failure came from a non-2xx response. */
+  errorStatus?: number
 }
 
 /** Schedules a single coalesced flush. Defaults to `requestAnimationFrame`. */
@@ -194,9 +204,19 @@ export function createChatStream(options: ChatStreamOptions): ChatStream {
       if (controller.signal.aborted) return settle('stopped')
       // Keep the accumulated text so the caller can retry.
       const errorCode = toErrorCode(err)
+      const providerError = err instanceof ProviderError ? err : undefined
+      const errorDetail = providerError?.detail
+        ? sanitizeDetail(providerError.detail)
+        : undefined
+      const errorMessage = providerError?.message
+        ? sanitizeDetail(providerError.message)
+        : undefined
       return settle('error', {
         error: toPlainLanguage(err),
         ...(errorCode ? { errorCode } : {}),
+        ...(errorDetail ? { errorDetail } : {}),
+        ...(errorMessage ? { errorMessage } : {}),
+        ...(providerError?.status !== undefined ? { errorStatus: providerError.status } : {}),
       })
     }
   }

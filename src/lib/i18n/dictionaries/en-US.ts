@@ -4,8 +4,8 @@
  * Keys are flat, dot-prefixed paths grouped by surface so a component can find
  * its copy at a glance and `pt-BR.ts` can be checked for parity with a single
  * `Record<MessageKey, string>` annotation. `{name}` placeholders are filled by
- * `translate()`; `roadmap.steps` / `roadmap.parsed` are plural bases resolved
- * through their `.one` / `.other` variants.
+ * `translate()`; `roadmap.steps` is a plural base resolved through its
+ * `.one` / `.other` variants.
  */
 export const enUS = {
   'app.title': 'Study Generator',
@@ -39,8 +39,30 @@ export const enUS = {
   'chat.drafting': 'Drafting your roadmap…',
   'chat.refining': 'Refining…',
   'chat.stopped': 'Stopped before the roadmap was ready.',
-  'chat.error': 'The reply failed before the roadmap was ready.',
   'chat.viewRawReply': 'View raw reply',
+  'chat.errorTitle': 'Could not reach the provider',
+  'chat.errorHint.missingKey':
+    'This provider needs an API key. Add it in AI settings to continue.',
+  'chat.errorHint.auth':
+    'The provider rejected your credentials. Check the API key or proxy token.',
+  'chat.errorHint.model':
+    'The model name was not accepted. Check the Model field in AI settings.',
+  'chat.errorHint.baseUrl':
+    'The Base URL looks wrong. Check that it points at the provider and ends in /v1 when required.',
+  'chat.errorHint.network':
+    'The endpoint could not be reached. Check your connection, the server, and CORS.',
+  'chat.errorHint.timeout': 'The provider took too long to respond. Try again in a moment.',
+  'chat.errorHint.rateLimit':
+    'The provider rate-limited the request. Wait a moment and try again.',
+  'chat.errorHint.provider':
+    'The provider failed to complete the request. Try again shortly.',
+  'chat.errorHint.generic':
+    'Check both the Model and Base URL in AI settings, then try again.',
+  'chat.errorStatus': 'HTTP {status}',
+  'chat.errorDetailSummary': 'Provider detail',
+  'chat.openSettings': 'Open AI settings',
+  'chat.warningTitle': 'This reply is not a valid roadmap',
+  'chat.warningHint': 'Showing the reply as text. Send again to retry.',
 
   'composer.ariaLabel': 'Ask about your study topic',
   'composer.placeholder': 'Ask about your study topic...',
@@ -56,9 +78,6 @@ export const enUS = {
 
   'roadmap.steps.one': '{count} step',
   'roadmap.steps.other': '{count} steps',
-  'roadmap.parsed.one': 'Roadmap parsed: {count} step',
-  'roadmap.parsed.other': 'Roadmap parsed: {count} steps',
-  'roadmap.invalid': "Reply isn't a valid roadmap — showing as text.",
   'roadmap.selectStep': 'select a step for details',
   'roadmap.edgeTooltip': '{from} → {to}',
   'roadmap.edgeAriaLabel': 'Prerequisite: {from} to {to}',
@@ -104,13 +123,6 @@ export const enUS = {
   'dialog.none': 'None',
   'dialog.prerequisites': 'Prerequisites',
   'dialog.noPrerequisites': 'None — this is a starting step.',
-
-  'errors.auth': 'Authentication failed — check your API key.',
-  'errors.rate_limit': 'Rate limited by the provider — wait a moment and try again.',
-  'errors.network': 'Network error — check your connection and try again.',
-  'errors.bad_request': 'The request was rejected — check your provider settings.',
-  'errors.provider': 'The provider returned an error — please try again.',
-  'errors.generic': 'Something went wrong while streaming the response — please try again.',
 } as const
 
 /** Every message key the app knows about. */
