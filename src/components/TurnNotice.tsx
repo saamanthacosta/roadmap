@@ -1,11 +1,13 @@
 /**
  * In-chat notice attached to the assistant turn that produced it.
  *
- * Two variants share one structure:
+ * Three variants share one structure:
  * - `error` — a red card for a transport/provider failure, with a cause-specific
  *   hint, the HTTP status when known, the provider body behind a disclosure and
  *   an optional shortcut to the AI settings that would fix it;
- * - `warning` — an amber card for a settled reply that is not a roadmap.
+ * - `warning` — an amber card for a settled reply that is not a roadmap;
+ * - `off-topic` — the same amber card for an intentional refusal, announced
+ *   politely and showing the model's sentence plus a study-topic hint.
  *
  * The raw `ProviderError.message` is passed for classification only and is never
  * rendered. No new colors are introduced: the cards reuse `--status-danger`,
@@ -35,7 +37,7 @@ export function NoticeIcon({ className }: { className: string }) {
 }
 
 export interface TurnNoticeProps {
-  variant: 'error' | 'warning'
+  variant: 'error' | 'warning' | 'off-topic'
   /** Machine-readable failure category (error variant). */
   code?: ProviderErrorCode
   /** HTTP status, shown as `HTTP N` when known. */
@@ -44,6 +46,8 @@ export interface TurnNoticeProps {
   detail?: string
   /** Raw `ProviderError.message`; classification only, never rendered. */
   message?: string
+  /** Model refusal sentence (off-topic variant); blank uses the fallback copy. */
+  sentence?: string
   /** Opens the existing AI settings modal when the fix lives there. */
   onOpenSettings?: () => void
 }
@@ -54,6 +58,7 @@ export default function TurnNotice({
   status,
   detail,
   message,
+  sentence,
   onOpenSettings,
 }: TurnNoticeProps) {
   const { t } = useI18n()
@@ -71,6 +76,25 @@ export default function TurnNotice({
           <span>{t('chat.warningTitle')}</span>
         </p>
         <p className="mt-1 pl-6 text-fg-body">{t('chat.warningHint')}</p>
+      </div>
+    )
+  }
+
+  if (variant === 'off-topic') {
+    const shown = sentence?.trim() ? sentence.trim() : t('chat.offTopicFallback')
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="turn-off-topic"
+        className="rounded-md border border-status-warning/40 bg-status-warning/10 p-3 text-sm text-status-warning"
+      >
+        <p className="flex items-start gap-2 font-medium">
+          <NoticeIcon className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{t('chat.offTopicTitle')}</span>
+        </p>
+        <p className="mt-1 pl-6 text-fg-body">{shown}</p>
+        <p className="mt-1 pl-6 text-fg-muted">{t('chat.offTopicHint')}</p>
       </div>
     )
   }

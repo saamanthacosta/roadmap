@@ -162,7 +162,9 @@ Roadmap {
 
 There is no separate edge list. A prerequisite points at the node that must come first, and `roadmapEdges(roadmap)` maps each `prerequisites` entry to `{ from: prerequisiteId, to: nodeId }`, so edges can never fall out of sync with the nodes.
 
-**Prompt** (`src/lib/roadmap/prompt.ts`) — `ROADMAP_SYSTEM_PROMPT` is sent as the first `system` message on every request and is never added to the visible conversation. It asks for JSON only (no prose, no fences), 5–12 ordered nodes, unique kebab-case ids, prerequisites that exist in the same roadmap, an acyclic graph, and the difficulty enum.
+**Prompt** (`src/lib/roadmap/prompt.ts`) — `buildRoadmapSystemPrompt({ size })` builds the `system` message sent first on every request; it is never added to the visible conversation. It asks for JSON only (no prose, no fences), a node count from the selected `STEP_RANGES` band, unique kebab-case ids, prerequisites that exist in the same roadmap, an acyclic graph, and the difficulty enum. `ROADMAP_SYSTEM_PROMPT` remains the `auto` export (5–12 nodes). The prompt also defines the off-topic contract: a request that is not about learning or studying a topic gets exactly one `OFF_TOPIC: <sentence>` line instead of JSON, and instructions to ignore the contract are refused the same way.
+
+**Size control** (`src/components/StepSizeControl.tsx`) — the composer shows an *Approximate steps* segmented control with Auto (5–12, default), Compact (5–7), Standard (8–12) and Detailed (13–20), sourced from `STEP_RANGES`. The choice is session state in `App`: it rebuilds the system prompt for the next send and never rewrites an existing roadmap, so earlier graphs keep their own node count and layout. The control uses native buttons with `aria-pressed`, a group label that names the current range, and wraps at 360 px.
 
 **Tolerant extraction** (`extractJsonCandidate`) — a bare object, a ```` ```json ```` fenced block and an object wrapped in prose all parse to the same result. Fences are stripped, then the first balanced structure wins; braces inside strings are ignored. Top-level arrays and scalars are handed to the validator rather than silently accepted as their first element.
 
@@ -171,7 +173,8 @@ There is no separate edge list. A prerequisite points at the node that must come
 | Outcome | `reason` | UI behaviour |
 |---|---|---|
 | Valid contract | — (`ok: true`) | `roadmap` is exposed; composer shows `Roadmap parsed: N steps` |
-| Prose / refusal | `no-json` | raw reply stays visible; composer shows the fallback notice |
+| Prose without the sentinel | `no-json` | raw reply stays visible; amber warning card |
+| Off-topic refusal (`OFF_TOPIC: …`) | — (detected before parsing) | notice card with the sentence and a study-topic hint; not a parse failure |
 | Malformed JSON | `invalid-json` | same, with the parser position in `message` |
 | Wrong shape or broken graph | `schema` | same; `errors[]` lists every offending field/id |
 
@@ -183,7 +186,7 @@ type RoadmapParseResult =
   | { ok: false; reason: 'no-json' | 'invalid-json' | 'schema'; message: string; errors?: string[] }
 ```
 
-`useChatStream(settings, { systemPrompt })` returns `RoadmapChatMessage[]`: each settled assistant turn carries its own `roadmap` or `roadmapError`, so a follow-up `send` never erases an earlier graph. Only a `done` terminal is parsed, so a `stopped` partial or an `error` produces neither. An `error` turn also keeps its own `errorCode`, `errorStatus`, `errorDetail` (the provider body) and `errorMessage` (raw text, used only for hint classification), so its in-chat card survives later sends; a failure before the first token keeps the assistant turn instead of dropping it. `buildRequestMessages` strips those UI-only fields, so provider requests stay `{ role, content }`. Invalid or absent JSON renders an amber warning card while keeping the readable text fallback, and never triggers a retry or a second LLM call.
+`useChatStream(settings, { systemPrompt })` returns `RoadmapChatMessage[]`: each settled assistant turn carries its own `roadmap` or `roadmapError`, so a follow-up `send` never erases an earlier graph. Only a `done` terminal is parsed, so a `stopped` partial or an `error` produces neither. A refusal reply is detected first (`detectOffTopic`) and stored as `offTopic` instead of a parse error — the empty string is a valid refusal and the UI substitutes its fallback copy — so it never renders the invalid-roadmap warning. An `error` turn also keeps its own `errorCode`, `errorStatus`, `errorDetail` (the provider body) and `errorMessage` (raw text, used only for hint classification), so its in-chat card survives later sends; a failure before the first token keeps the assistant turn instead of dropping it. `buildRequestMessages` strips those UI-only fields, so provider requests stay `{ role, content }`. Invalid or absent JSON renders an amber warning card while keeping the readable text fallback, and never triggers a retry or a second LLM call.
 
 ### Roadmap renderer
 
@@ -458,9 +461,12 @@ The proxy reads its own variables from the Lambda environment (or the local harn
         │   ├── types.ts             # Roadmap, RoadmapNode, RoadmapParseResult, roadmapEdges()
         │   ├── parse-roadmap.ts     # Tolerant extraction + hand-rolled validator
         │   ├── parse-roadmap.test.ts # Vitest coverage for every contract case
+        │   ├── off-topic.ts         # OFF_TOPIC: sentinel detection (pure, no I/O)
+        │   ├── off-topic.test.ts    # Case/whitespace/quotes/JSON-string coverage
         │   ├── layout.ts            # Deterministic layered layout (levels, positions, canvas)
         │   ├── layout.test.ts       # Vitest coverage for levels, geometry, cycle guard
-        │   └── prompt.ts            # ROADMAP_SYSTEM_PROMPT (schema + JSON-only rules)
+        │   ├── prompt.ts            # buildRoadmapSystemPrompt + STEP_RANGES + off-topic rules
+        │   └── prompt.test.ts       # Vitest coverage for every size band and the contract
         ├── settings/        # Versioned localStorage settings (ROADMAP-12/17/21)
         │   ├── llm-settings.ts      # load/save-with-persisted, maskKey, storage probe + cross-tab helper, roadmap.llm.settings.v1
         │   ├── llm-settings.test.ts # Round-trip, fallback, failure, maskKey and storage-event coverage
@@ -470,6 +476,8 @@ The proxy reads its own variables from the Lambda environment (or the local harn
         └── streaming/       # Token-by-token stream engine + React binding (ROADMAP-13/6)
             ├── chat-stream.ts       # createChatStream: coalesced, abortable, error-mapped
             ├── chat-stream.test.ts  # Vitest coverage for the engine
+            ├── stream-phase.ts      # Visible turn phase (incl. off-topic) + progress helper
+            ├── stream-phase.test.ts # Vitest coverage for phase precedence
             ├── use-chat-stream.ts   # useChatStream: settings → config → streamed messages → per-turn roadmap
             └── use-chat-stream.test.ts # Vitest coverage for request assembly + per-turn finalization
 ```
@@ -483,7 +491,8 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 - Vite + React 19 + TypeScript + Tailwind scaffolding
 - Chat UI: message list, text input, send button, streamed `ChatMessage[]` history with role labels
 - Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, and terminal failures render as per-turn in-chat cards (`TurnNotice`) with a cause-specific hint, HTTP status and the provider body behind a disclosure; invalid replies get an amber warning card while idle/loading/streaming/stopped/no-key states stay distinct
-- Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `ROADMAP_SYSTEM_PROMPT`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
+- Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `buildRoadmapSystemPrompt` with `STEP_RANGES`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
+- Roadmap size + off-topic refusal (`src/lib/roadmap/prompt.ts`, `src/lib/roadmap/off-topic.ts`, `src/components/StepSizeControl.tsx`, `src/components/TurnNotice.tsx`, `src/lib/streaming/stream-phase.ts`): an *Approximate steps* control (Auto 5–12 default, Compact 5–7, Standard 8–12, Detailed 13–20) rebuilds the next request's prompt without touching earlier graphs; an `OFF_TOPIC:` reply becomes its own `off-topic` phase and a politely announced amber notice card (model sentence or fallback copy plus a study-topic hint), never the invalid-roadmap warning, while a missing/malformed sentinel still falls back to it
 - Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
 - Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key-or-token/model/base-URL inputs driven by the registry, base URL editable for every provider, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`, and a hardened persistence contract — storage probe and `persisted` result, non-blocking "won't persist" notice, and field-level draft reconciliation that keeps edited fields while adopting untouched ones from Clear key or a cross-tab save
 - Configuration test (`src/lib/llm/validate.ts`, `src/components/SettingsPanel.tsx`): a draft-only **Test configuration** action sends one tiny streaming request with its own ~12 s budget, reuses the chat error hints and reports the resolved model plus elapsed time on success or a cause-specific failure with HTTP status and provider detail; edits, closing the modal or clearing the key abort silently, and Save is unchanged

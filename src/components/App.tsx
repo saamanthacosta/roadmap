@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react'
 import AppHeader from './AppHeader'
 import RoadmapGraph from './RoadmapGraph'
 import SettingsModal from './SettingsModal'
+import StepSizeControl from './StepSizeControl'
 import StreamingStatus from './StreamingStatus'
 import TurnNotice from './TurnNotice'
-import { ROADMAP_SYSTEM_PROMPT } from '../lib/roadmap/prompt'
+import { buildRoadmapSystemPrompt, type RoadmapStepSize } from '../lib/roadmap/prompt'
 import { useI18n } from '../lib/i18n/i18n-context'
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { resolveProvider } from '../lib/settings/llm-settings'
@@ -69,6 +70,7 @@ function RawReply({ content, reason }: { content: string; reason?: string }) {
 export default function App() {
   const { t } = useI18n()
   const [message, setMessage] = useState('')
+  const [stepSize, setStepSize] = useState<RoadmapStepSize>('auto')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const {
     settings,
@@ -80,8 +82,11 @@ export default function App() {
     externalUpdate,
     dismissExternalUpdate,
   } = useLlmSettings()
+  // Built per render so a size change applies to the next send; earlier turns
+  // keep the roadmap they already produced.
+  const systemPrompt = buildRoadmapSystemPrompt({ size: stepSize })
   const { messages, streaming, text, status, send, stop } = useChatStream(settings, {
-    systemPrompt: ROADMAP_SYSTEM_PROMPT,
+    systemPrompt,
   })
 
   // Auto-scroll follows new streamed content unless the user has scrolled up.
@@ -192,6 +197,7 @@ export default function App() {
                   text: isTrailing ? text : msg.content,
                   roadmap: msg.roadmap,
                   roadmapError: msg.roadmapError,
+                  offTopic: msg.offTopic,
                 })
 
                 return (
@@ -220,6 +226,13 @@ export default function App() {
                           roadmap={msg.roadmap}
                           sourcePrompt={sourcePrompt}
                         />
+                        <RawReply content={msg.content} />
+                      </div>
+                    ) : phase === 'off-topic' ? (
+                      // An intentional refusal is not a parse failure: show the
+                      // notice and keep the raw reply inspectable.
+                      <div className="space-y-2">
+                        <TurnNotice variant="off-topic" sentence={msg.offTopic} />
                         <RawReply content={msg.content} />
                       </div>
                     ) : phase === 'invalid' ? (
@@ -266,6 +279,9 @@ export default function App() {
 
       <footer className="shrink-0 border-t border-border bg-surface/95 backdrop-blur">
         <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
+          <div className="mb-2">
+            <StepSizeControl value={stepSize} onChange={setStepSize} />
+          </div>
           <div className="flex items-end gap-2 rounded-2xl border border-border bg-surface-raised p-2 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent">
             <textarea
               ref={composerRef}
