@@ -7,7 +7,7 @@
 import type { MessageKey } from './en-US'
 
 export const ptBR: Record<MessageKey, string> = {
-  'app.title': 'Gerador de Estudos',
+  'app.title': 'Roadmap',
 
   'header.changeLanguage': 'Alterar idioma',
   'header.languageTrigger': 'Alterar idioma — atual: {language}',
@@ -18,20 +18,20 @@ export const ptBR: Record<MessageKey, string> = {
   'header.openSettings': 'Abrir configurações de IA',
   'header.settingsTooltip': 'Configurações de IA',
 
-  'sidebar.open': 'Abrir lista de conversas',
-  'sidebar.newChat': 'Nova conversa',
-  'sidebar.sessionsLabel': 'Sessões de conversa',
-  'sidebar.untitled': 'Nova conversa',
+  'sidebar.open': 'Abrir lista de roadmaps',
+  'sidebar.newChat': 'Novo roadmap',
+  'sidebar.sessionsLabel': 'Roadmaps',
+  'sidebar.untitled': 'Novo roadmap',
   'sidebar.rename': 'Renomear',
-  'sidebar.renameLabel': 'Renomear conversa',
+  'sidebar.renameLabel': 'Renomear roadmap',
   'sidebar.delete': 'Excluir',
-  'sidebar.deleteConfirmTitle': 'Excluir esta conversa?',
+  'sidebar.deleteConfirmTitle': 'Excluir este roadmap?',
   'sidebar.deleteConfirmBody': 'Isso removerá "{title}" permanentemente.',
   'sidebar.cancel': 'Cancelar',
-  'sidebar.sessionMenu': 'Opções da conversa',
-  'sidebar.empty': 'Nenhuma conversa ainda. Comece uma nova.',
+  'sidebar.sessionMenu': 'Opções do roadmap',
+  'sidebar.empty': 'Nenhum roadmap ainda. Comece um novo.',
   'sidebar.persistenceWarning':
-    'As conversas não serão salvas neste navegador — o armazenamento está bloqueado ou cheio. Elas duram até você recarregar a página.',
+    'Os roadmaps não serão salvos neste navegador — o armazenamento está bloqueado ou cheio. Eles duram até você recarregar a página.',
 
   'locale.en-US': 'English (United States)',
   'locale.pt-BR': 'Português (Brasil)',

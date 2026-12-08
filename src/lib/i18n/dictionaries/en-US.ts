@@ -8,7 +8,7 @@
  * `.one` / `.other` variants.
  */
 export const enUS = {
-  'app.title': 'Study Generator',
+  'app.title': 'Roadmap',
 
   'header.changeLanguage': 'Change language',
   'header.languageTrigger': 'Change language — current: {language}',
@@ -19,20 +19,20 @@ export const enUS = {
   'header.openSettings': 'Open AI settings',
   'header.settingsTooltip': 'AI settings',
 
-  'sidebar.open': 'Open chat list',
-  'sidebar.newChat': 'New chat',
-  'sidebar.sessionsLabel': 'Chat sessions',
-  'sidebar.untitled': 'New chat',
+  'sidebar.open': 'Open roadmap list',
+  'sidebar.newChat': 'New roadmap',
+  'sidebar.sessionsLabel': 'Roadmaps',
+  'sidebar.untitled': 'New roadmap',
   'sidebar.rename': 'Rename',
-  'sidebar.renameLabel': 'Rename chat',
+  'sidebar.renameLabel': 'Rename roadmap',
   'sidebar.delete': 'Delete',
-  'sidebar.deleteConfirmTitle': 'Delete this chat?',
+  'sidebar.deleteConfirmTitle': 'Delete this roadmap?',
   'sidebar.deleteConfirmBody': 'This will permanently remove "{title}".',
   'sidebar.cancel': 'Cancel',
-  'sidebar.sessionMenu': 'Chat options',
-  'sidebar.empty': 'No chats yet. Start a new one.',
+  'sidebar.sessionMenu': 'Roadmap options',
+  'sidebar.empty': 'No roadmaps yet. Start a new one.',
   'sidebar.persistenceWarning':
-    "Chats won't be saved in this browser — storage is blocked or full. They last only until you reload.",
+    "Roadmaps won't be saved in this browser — storage is blocked or full. They last only until you reload.",
 
   'locale.en-US': 'English (United States)',
   'locale.pt-BR': 'Português (Brasil)',

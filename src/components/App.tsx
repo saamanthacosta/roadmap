@@ -165,33 +165,32 @@ export default function App() {
   const canSend = isConfigured && !streaming && message.trim().length > 0
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface text-fg">
-      <AppHeader
-        onOpenSettings={() => setSettingsOpen(true)}
-        onToggleSidebar={() => setSidebarOpen((open) => !open)}
+    <div className="flex h-full min-h-0 overflow-hidden bg-surface text-fg">
+      <ChatSidebar
+        sessions={chats.sessions}
+        activeId={chats.activeId}
+        storageAvailable={chats.storageAvailable}
+        onCreate={chats.create}
+        onSelect={chats.select}
+        onRename={chats.rename}
+        onDelete={chats.remove}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <ChatSidebar
-          sessions={chats.sessions}
-          activeId={chats.activeId}
-          storageAvailable={chats.storageAvailable}
-          onCreate={chats.create}
-          onSelect={chats.select}
-          onRename={chats.rename}
-          onDelete={chats.remove}
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <AppHeader
+          onOpenSettings={() => setSettingsOpen(true)}
+          onToggleSidebar={() => setSidebarOpen((open) => !open)}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <main
-            ref={transcriptRef}
-            onScroll={handleScroll}
-            data-testid="transcript"
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-          >
-            <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
+        <main
+          ref={transcriptRef}
+          onScroll={handleScroll}
+          data-testid="transcript"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        >
+          <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
           {messages.length === 0 ? (
             <div
               data-testid="empty-state"
@@ -314,11 +313,11 @@ export default function App() {
               })}
             </div>
           )}
-            </div>
-          </main>
+          </div>
+        </main>
 
-          <footer className="shrink-0 border-t border-border bg-surface/95 backdrop-blur">
-        <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
+        <footer className="shrink-0 border-t border-border bg-surface/95 backdrop-blur">
+          <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
           <div className="mb-2">
             <StepSizeControl
               value={stepSize}
@@ -386,9 +385,8 @@ export default function App() {
               {t('composer.unconfiguredSuffix')}
             </p>
           )}
-        </div>
-          </footer>
-        </div>
+          </div>
+        </footer>
       </div>
 
       <SettingsModal

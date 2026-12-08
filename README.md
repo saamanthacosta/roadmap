@@ -235,12 +235,12 @@ No graph, layout or animation library is used: the runtime dependencies stay Rea
 
 ### Chat shell layout
 
-The chat shell is a viewport-height flex column. The header spans the top; below it an inner flex row holds the session sidebar and the chat column:
+The chat shell is a viewport-height flex row. The session sidebar spans the full height on the left; the chat column on the right holds the header, the transcript and the footer:
 
 - `html`, `body` and `#root` are locked to the viewport. `#root` uses `100dvh` with a `100vh` fallback, and `body` sets `overflow: hidden`, so the document itself never scrolls and no ancestor can expose a blank strip beneath the footer.
 - The transcript (`main` in `src/components/App.tsx`) and the session list (`ChatSidebar`) are the only scroll containers — both `min-h-0 flex-1 overflow-y-auto overscroll-contain` inside their own columns. Auto-scroll and stick-to-bottom behaviour live on the transcript.
 - The chat column is `min-w-0 flex-1`, so a wide roadmap graph scrolls inside its own message card instead of forcing page-level horizontal scroll.
-- The header and footer are `shrink-0` and sit flush against the top and bottom of the viewport; the footer is not `fixed` or `sticky` because the locked shell already pins it. When the footer grows (multiline composer, wrapped step control), the transcript shrinks instead of pushing the footer off-screen.
+- The header and footer are `shrink-0` and sit flush against the top and bottom of the chat column, so the title starts immediately after the sidebar border; the footer is not `fixed` or `sticky` because the locked shell already pins it. When the footer grows (multiline composer, wrapped step control), the transcript shrinks instead of pushing the footer off-screen.
 
 ### Chat sessions
 
@@ -248,10 +248,10 @@ Every topic keeps its own conversation instead of sharing one history (ROADMAP-3
 
 - **Session model** (`sessions.ts`) — `ChatSession` = `{ id, title, createdAt, updatedAt, messages: RoadmapChatMessage[], stepSize }`. The transcript includes the per-turn `roadmap`, `roadmapError`, `offTopic` and terminal metadata, so switching back restores the original graphs and statuses. Ids are UUIDs (`crypto.randomUUID()` with an RFC 4122 fallback), never derived from titles.
 - **Persistence** — one versioned key, `roadmap.chat.sessions.v1`, holding `{ version, sessions, activeId }`. Payloads are parsed defensively: corrupt JSON, an unknown version or invalid entries start clean rather than throw. Only listed sessions are stored, newest first, capped at **50**; past the cap the least-recently-updated session is pruned (the active one is kept). A blocked/full/absent `localStorage` falls back to in-memory sessions and the sidebar shows a "won't be saved" notice.
-- **Draft rule** — a new chat is an unlisted draft; it enters the sidebar on its first user message, titled from that prompt (whitespace collapsed, truncated at a word boundary). A blank rename falls back to the derived title; a session with no prompt shows the localized "New chat" label.
+- **Draft rule** — a new roadmap is an unlisted draft; it enters the sidebar on its first user message, titled from that prompt (whitespace collapsed, truncated at a word boundary). A blank rename falls back to the derived title; a session with no prompt shows the localized "New roadmap" label.
 - **React binding** (`use-chat-sessions.ts`) — exposes `sessions`, `activeId`, `activeSession`, `create`, `select`, `rename`, `remove`, `updateMessages` and `updateStepSize`. Persistence is debounced 250 ms because a streaming reply emits a new transcript per animation frame.
 - **Controlled chat hook** (`use-chat-stream.ts`) — the hook no longer owns history. `App` passes `messages` + `onMessagesChange`, and the hook folds each streamed update into a local working copy (so a late flush still targets the session that started it). `reset()` aborts the outgoing stream on a session switch; its partial reply settles onto the source session marked `stopped` while the destination stays untouched. Composer drafts are cleared on switch.
-- **Sidebar** (`src/components/ChatSidebar.tsx`) — a fixed `md` column with a "New chat" action and one row per session (`aria-current` on the active one), inline rename (Enter saves, Escape cancels), and an explicit confirmation before delete. Below `md` the same list opens as a native `<dialog>` drawer from the header toggle, with backdrop, Escape-to-close, focus trapping and focus restoration. The list scrolls independently of the transcript.
+- **Sidebar** (`src/components/ChatSidebar.tsx`) — a fixed `md` column with a "New roadmap" action and one row per session (`aria-current` on the active one), inline rename (Enter saves, Escape cancels), and an explicit confirmation before delete. Below `md` the same list opens as a native `<dialog>` drawer from the header toggle, with backdrop, Escape-to-close, focus trapping and focus restoration. The list scrolls independently of the transcript.
 
 ### Optional proxy
 
