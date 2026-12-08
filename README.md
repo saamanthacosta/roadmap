@@ -197,6 +197,7 @@ A valid roadmap is rendered by `src/components/RoadmapGraph.tsx`; invalid replie
 - **Details dialog** (`src/components/RoadmapNodeDialog.tsx`) — native `<dialog>` opened with `showModal()`, labelled by the node title. Shows summary, duration, difficulty, resources (URLs open in a new tab with `rel="noopener noreferrer"`, URL-less entries render as text) and prerequisite titles resolved from the same roadmap, with explicit "None" empty states. Close button, Escape and backdrop click dismiss it; native focus restoration returns to the card that opened it.
 - **Raw reply** — a valid reply hides its JSON behind a *View raw reply* `<details>`; the exact assistant text is never mutated. The graph never replaces text it cannot render.
 - **Export** — each parsed roadmap's header offers *Export JPEG* and *Export PDF*. A capture temporarily releases the horizontal scroll wrapper and resets `scrollLeft`, so the file contains the header (title, topic, summary) and the full layout canvas — every card, connector and arrowhead — instead of the visible viewport. The graph is rasterized with `html-to-image` on an opaque theme background with a clamped pixel ratio, excluding `data-export-ignore` controls and the details dialog; the PDF embeds that JPEG in a one-page `jsPDF` document sized to the image. The download is named `roadmap-{slug}.{jpeg|pdf}` from the user prompt that produced the turn: accents are folded, punctuation and emoji collapse to hyphens, long prompts truncate at a word boundary, and an unusable prompt falls back to the roadmap title then `untitled`. Both buttons are disabled while a capture runs; a failure shows an inline `role="alert"` message and downloads nothing.
+- **Session study plan (Resume PDF)** — the study-tools rail's *Resume PDF* action exports a paginated text PDF named `study-plan-{slug}.pdf`, containing the roadmap (title, topic, summary and every node) plus each generated artifact: question cards, interview questions, study cards and the indented mind map. Empty artifacts are skipped, long content wraps and paginates with a page counter, and a failed build shows an inline alert without downloading. It reuses `slugifyFilename`, `downloadBlob` and the `jsPDF` text API; it does not rasterize the graph.
 
 No graph, layout or animation library is used: the runtime dependencies stay React + React DOM, plus the client-only `html-to-image` and `jspdf` libraries used only by roadmap export.
 
@@ -235,21 +236,22 @@ No graph, layout or animation library is used: the runtime dependencies stay Rea
 
 ### Chat shell layout
 
-The chat shell is a viewport-height flex row. The session sidebar spans the full height on the left; the chat column on the right holds the header, the transcript and the footer:
+The chat shell is a viewport-height flex row: the session sidebar spans the full height on the left, the chat column holds the header, transcript and footer, and the study-tools rail is a fixed third column on the right at `lg` and up:
 
 - `html`, `body` and `#root` are locked to the viewport. `#root` uses `100dvh` with a `100vh` fallback, and `body` sets `overflow: hidden`, so the document itself never scrolls and no ancestor can expose a blank strip beneath the footer.
 - The transcript (`main` in `src/components/App.tsx`) and the session list (`ChatSidebar`) are the only scroll containers — both `min-h-0 flex-1 overflow-y-auto overscroll-contain` inside their own columns. Auto-scroll and stick-to-bottom behaviour live on the transcript.
 - The chat column is `min-w-0 flex-1`, so a wide roadmap graph scrolls inside its own message card instead of forcing page-level horizontal scroll.
+- The study-tools rail (`src/components/StudyToolsPanel.tsx`) is `hidden w-80 shrink-0 lg:flex` and sits beside the chat column without changing its scroll containment. Below `lg` the same body opens as a right-side native `<dialog>` drawer from the header tools toggle, reusing `ChatSidebar`'s backdrop, Escape-to-close, focus trap and focus restoration.
 - The header and footer are `shrink-0` and sit flush against the top and bottom of the chat column, so the title starts immediately after the sidebar border; the footer is not `fixed` or `sticky` because the locked shell already pins it. When the footer grows (multiline composer, wrapped step control), the transcript shrinks instead of pushing the footer off-screen.
 
 ### Chat sessions
 
 Every topic keeps its own conversation instead of sharing one history (ROADMAP-34). The store lives in `src/lib/chat/`:
 
-- **Session model** (`sessions.ts`) — `ChatSession` = `{ id, title, createdAt, updatedAt, messages: RoadmapChatMessage[], stepSize }`. The transcript includes the per-turn `roadmap`, `roadmapError`, `offTopic` and terminal metadata, so switching back restores the original graphs and statuses. Ids are UUIDs (`crypto.randomUUID()` with an RFC 4122 fallback), never derived from titles.
-- **Persistence** — one versioned key, `roadmap.chat.sessions.v1`, holding `{ version, sessions, activeId }`. Payloads are parsed defensively: corrupt JSON, an unknown version or invalid entries start clean rather than throw. Only listed sessions are stored, newest first, capped at **50**; past the cap the least-recently-updated session is pruned (the active one is kept). A blocked/full/absent `localStorage` falls back to in-memory sessions and the sidebar shows a "won't be saved" notice.
+- **Session model** (`sessions.ts`) — `ChatSession` = `{ id, title, createdAt, updatedAt, messages: RoadmapChatMessage[], stepSize, studyKit }`. The transcript includes the per-turn `roadmap`, `roadmapError`, `offTopic` and terminal metadata, so switching back restores the original graphs and statuses. `studyKit` holds the generated question cards, interview questions, study cards and mind map together with the learner's attempts and self-marks. Ids are UUIDs (`crypto.randomUUID()` with an RFC 4122 fallback), never derived from titles.
+- **Persistence** — one versioned key, `roadmap.chat.sessions.v2`, holding `{ version: 2, sessions, activeId }`. `loadSessions()` prefers `.v2`; when it is absent, a legacy `roadmap.chat.sessions.v1` payload (version 1) is normalized in memory with an empty `studyKit` for every session and the next debounced save writes it under `.v2`. The legacy key is left untouched, a `.v2` payload takes precedence, and an unknown version still starts clean. Payloads are parsed defensively: corrupt JSON, missing fields, wrong types, duplicate ids, empty text and over-long artifact fields are dropped, truncated or normalized rather than trusted. Only listed sessions are stored, newest first, capped at **50**; past the cap the least-recently-updated session is pruned (the active one is kept). A blocked/full/absent `localStorage` falls back to in-memory sessions and the sidebar shows a "won't be saved" notice.
 - **Draft rule** — a new roadmap is an unlisted draft; it enters the sidebar on its first user message, titled from that prompt (whitespace collapsed, truncated at a word boundary). A blank rename falls back to the derived title; a session with no prompt shows the localized "New roadmap" label.
-- **React binding** (`use-chat-sessions.ts`) — exposes `sessions`, `activeId`, `activeSession`, `create`, `select`, `rename`, `remove`, `updateMessages` and `updateStepSize`. Persistence is debounced 250 ms because a streaming reply emits a new transcript per animation frame.
+- **React binding** (`use-chat-sessions.ts`) — exposes `sessions`, `activeId`, `activeSession`, `create`, `select`, `rename`, `remove`, `updateMessages`, `updateStepSize` and `updateStudyKit`. `updateStudyKit(id, patch)` merges one generated or edited artifact (replacing only that tool after a confirmed regenerate) and normalizes the result before it is stored. Persistence is debounced 250 ms because a streaming reply emits a new transcript per animation frame.
 - **Controlled chat hook** (`use-chat-stream.ts`) — the hook no longer owns history. `App` passes `messages` + `onMessagesChange`, and the hook folds each streamed update into a local working copy (so a late flush still targets the session that started it). `reset()` aborts the outgoing stream on a session switch; its partial reply settles onto the source session marked `stopped` while the destination stays untouched. Composer drafts are cleared on switch.
 - **Sidebar** (`src/components/ChatSidebar.tsx`) — a fixed `md` column with a "New roadmap" action and one row per session (`aria-current` on the active one), inline rename (Enter saves, Escape cancels), and an explicit confirmation before delete. Below `md` the same list opens as a native `<dialog>` drawer from the header toggle, with backdrop, Escape-to-close, focus trapping and focus restoration. The list scrolls independently of the transcript.
 
@@ -455,8 +457,14 @@ The proxy reads its own variables from the Lambda environment (or the local harn
     ├── main.tsx            # React root
     ├── index.css           # Tailwind entry, imported by main.tsx
     ├── components/
-    │   ├── App.tsx          # Chat shell — sessions, message list, composer, send handler
+    │   ├── App.tsx          # Chat shell — sessions, study rail, message list, composer, send handler
+    │   ├── AppHeader.tsx    # Title + language/theme/settings controls + mobile sidebar and study-tools toggles
     │   ├── ChatSidebar.tsx  # Session list; fixed column + native <dialog> mobile drawer
+    │   ├── StudyToolsPanel.tsx # Study rail / drawer: five tools, generation, errors, PDF action
+    │   ├── QuestionCards.tsx    # Choice + free-input practice with local grading and progress
+    │   ├── InterviewQuestions.tsx # Model answers, tips and confident/review self-marks
+    │   ├── StudyCards.tsx       # Flip deck with navigation, shuffle and known/review marks
+    │   ├── MindMap.tsx          # Accessible single-root tree with keyboard traversal
     │   ├── RoadmapGraph.tsx # Layered DAG: SVG edges + positioned card buttons
     │   ├── RoadmapNodeDialog.tsx # Native <dialog> with node details
     │   └── SettingsPanel.tsx # Provider / key-or-token / model / base-URL panel
@@ -466,9 +474,17 @@ The proxy reads its own variables from the Lambda environment (or the local harn
     │   └── handler.test.ts      # Local upstream HTTP server + fake response stream
     └── lib/
         ├── chat/            # Multi-session store (ROADMAP-34)
-        │   ├── sessions.ts         # ChatSession, versioned load/save, normalize, cap/prune
-        │   ├── sessions.test.ts    # Parse/version/corrupt, cap/prune, round-trip, storage failures
-        │   └── use-chat-sessions.ts # React binding + draft rule + debounced persistence
+        │   ├── sessions.ts         # ChatSession + studyKit, .v2 load/save, .v1 migration, normalize, cap/prune
+        │   ├── sessions.test.ts    # Parse/version/corrupt, v1→v2 migration, studyKit normalization, cap/prune, storage failures
+        │   └── use-chat-sessions.ts # React binding + draft rule + updateStudyKit + debounced persistence
+        ├── study/           # Per-session study tools (ROADMAP-37)
+        │   ├── types.ts             # StudyKit, question/interview/study cards, mind map, attempts and marks
+        │   ├── prompts.ts           # JSON-only prompts per artifact + optional answer-feedback prompt
+        │   ├── parse-study.ts       # Defensive artifact validation + storage normalization
+        │   ├── generate.ts          # One-shot generation over createChatStream, typed results
+        │   ├── validate-answer.ts   # Case/whitespace/accent-tolerant local grading
+        │   ├── export-session-pdf.ts # Paginated text study-plan PDF
+        │   └── *.test.ts            # Prompts, parsing, generation, grading, PDF lines/filename/pagination
         ├── llm/             # Provider-agnostic adapter layer (ROADMAP-14)
         │   ├── types.ts             # ChatRequest, StreamDelta, ProviderConfig, ProviderError, LLMProvider
         │   ├── registry.ts          # id → adapter map + getProvider()
@@ -516,7 +532,8 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 - Vite + React 19 + TypeScript + Tailwind scaffolding
 - Chat UI: message list, text input, send button, streamed `ChatMessage[]` history with role labels
 - Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, and terminal failures render as per-turn in-chat cards (`TurnNotice`) with a cause-specific hint, HTTP status and the provider body behind a disclosure; invalid replies get an amber warning card while idle/loading/streaming/stopped/no-key states stay distinct
-- Chat sessions (`src/lib/chat/`, `src/components/ChatSidebar.tsx`): one isolated transcript per topic with per-session step size, persisted to `roadmap.chat.sessions.v1` (defensive parse, 50-session cap with least-recently-updated pruning, in-memory fallback), a newest-first sidebar with inline rename and confirmed delete, and a mobile native-`<dialog>` drawer opened from the header
+- Chat sessions (`src/lib/chat/`, `src/components/ChatSidebar.tsx`): one isolated transcript per topic with per-session step size and study kit, persisted to `roadmap.chat.sessions.v2` with in-memory migration from `.v1` (defensive parse, 50-session cap with least-recently-updated pruning, in-memory fallback), a newest-first sidebar with inline rename and confirmed delete, and a mobile native-`<dialog>` drawer opened from the header
+- Study tools (`src/lib/study/`, `src/components/StudyToolsPanel.tsx`): a per-session right rail (drawer below `lg`) with question cards, interview questions, resume PDF, study cards and mind map; artifacts are generated from the latest settled roadmap through the headless stream engine, validated and persisted with the session, while local grading, attempts and self-marks survive reloads and session switches
 - Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `buildRoadmapSystemPrompt` with `STEP_RANGES`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
 - Roadmap size + off-topic refusal (`src/lib/roadmap/prompt.ts`, `src/lib/roadmap/off-topic.ts`, `src/components/StepSizeControl.tsx`, `src/components/TurnNotice.tsx`, `src/lib/streaming/stream-phase.ts`): an *Approximate steps* control (Auto 5–12 default, Compact 5–7, Standard 8–12, Detailed 13–20) rebuilds the next request's prompt without touching earlier graphs; an `OFF_TOPIC:` reply becomes its own `off-topic` phase and a politely announced amber notice card (model sentence or fallback copy plus a study-topic hint), never the invalid-roadmap warning, while a missing/malformed sentinel still falls back to it
 - Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies

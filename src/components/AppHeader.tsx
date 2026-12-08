@@ -21,6 +21,8 @@ export interface AppHeaderProps {
   onOpenSettings: () => void
   /** Opens the chat session drawer below the `md` breakpoint. */
   onToggleSidebar: () => void
+  /** Opens the study-tools drawer below the `lg` breakpoint. */
+  onToggleStudyTools: () => void
 }
 
 const buttonClass =
@@ -139,7 +141,12 @@ type OpenMenu = 'language' | 'theme'
 
 type ItemRefs = { current: Array<HTMLLIElement | null> }
 
-export default function AppHeader({ title, onOpenSettings, onToggleSidebar }: AppHeaderProps) {
+export default function AppHeader({
+  title,
+  onOpenSettings,
+  onToggleSidebar,
+  onToggleStudyTools,
+}: AppHeaderProps) {
   const { locale, setLocale, t } = useI18n()
   const { mode, setMode } = useTheme()
   const [openMenu, setOpenMenu] = useState<OpenMenu | null>(null)
@@ -423,6 +430,29 @@ export default function AppHeader({ title, onOpenSettings, onToggleSidebar }: Ap
               </ul>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={onToggleStudyTools}
+            aria-label={t('study.open')}
+            title={t('study.open')}
+            className={`${buttonClass} lg:hidden`}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+            >
+              <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+              <path d="m3 12 9 5 9-5" />
+              <path d="m3 16 9 5 9-5" />
+            </svg>
+          </button>
 
           <button
             type="button"

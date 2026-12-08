@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import AppHeader from './AppHeader'
 import ChatSidebar from './ChatSidebar'
 import RoadmapGraph from './RoadmapGraph'
 import SettingsModal from './SettingsModal'
 import StepSizeControl from './StepSizeControl'
 import StreamingStatus from './StreamingStatus'
+import StudyToolsPanel from './StudyToolsPanel'
 import TurnNotice from './TurnNotice'
 import { useChatSessions } from '../lib/chat/use-chat-sessions'
 import { buildRoadmapSystemPrompt } from '../lib/roadmap/prompt'
@@ -74,12 +75,23 @@ export default function App() {
   const [message, setMessage] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [studyToolsOpen, setStudyToolsOpen] = useState(false)
 
   // The session store owns every transcript and the per-session step size, so
   // switching topics never mutates the conversation on screen.
   const chats = useChatSessions()
   const activeSession = chats.activeSession
   const stepSize = activeSession.stepSize
+
+  // Study tools read the newest settled roadmap in the active session. Walking
+  // backwards keeps earlier graphs usable while a newer turn is still streaming.
+  const latestRoadmap = useMemo(() => {
+    for (let index = activeSession.messages.length - 1; index >= 0; index -= 1) {
+      const turn = activeSession.messages[index]
+      if (turn.role === 'assistant' && turn.roadmap) return turn.roadmap
+    }
+    return undefined
+  }, [activeSession.messages])
 
   const {
     settings,
@@ -182,6 +194,7 @@ export default function App() {
         <AppHeader
           onOpenSettings={() => setSettingsOpen(true)}
           onToggleSidebar={() => setSidebarOpen((open) => !open)}
+          onToggleStudyTools={() => setStudyToolsOpen((open) => !open)}
         />
 
         <main
@@ -391,6 +404,18 @@ export default function App() {
           </div>
         </footer>
       </div>
+
+      <StudyToolsPanel
+        session={activeSession}
+        settings={settings}
+        isConfigured={isConfigured}
+        roadmap={latestRoadmap}
+        onUpdateStudyKit={(patch) => chats.updateStudyKit(activeSession.id, patch)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        storageAvailable={chats.storageAvailable}
+        open={studyToolsOpen}
+        onClose={() => setStudyToolsOpen(false)}
+      />
 
       <SettingsModal
         open={settingsOpen}
