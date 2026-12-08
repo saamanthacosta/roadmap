@@ -138,14 +138,14 @@ export default function App() {
   const canSend = isConfigured && !streaming && message.trim().length > 0
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-surface text-fg">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface text-fg">
       <AppHeader onOpenSettings={() => setSettingsOpen(true)} />
 
       <main
         ref={transcriptRef}
         onScroll={handleScroll}
         data-testid="transcript"
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
           {messages.length === 0 ? (

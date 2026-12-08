@@ -233,6 +233,14 @@ No graph, layout or animation library is used: the runtime dependencies stay Rea
                           layoutRoadmap() ──▶ RoadmapGraph / RoadmapNodeDialog
 ```
 
+### Chat shell layout
+
+The chat shell is a viewport-height flex column with a single scroll container:
+
+- `html`, `body` and `#root` are locked to the viewport. `#root` uses `100dvh` with a `100vh` fallback, and `body` sets `overflow: hidden`, so the document itself never scrolls and no ancestor can expose a blank strip beneath the footer.
+- The transcript (`main` in `src/components/App.tsx`) is the only scroll container — `min-h-0 flex-1 overflow-y-auto overscroll-contain`. Auto-scroll and stick-to-bottom behaviour live there and are unchanged.
+- The header and footer are `shrink-0` and sit flush against the top and bottom of the viewport; the footer is not `fixed` or `sticky` because the locked shell already pins it. When the footer grows (multiline composer, wrapped step control), the transcript shrinks instead of pushing the footer off-screen.
+
 ### Optional proxy
 
 ```

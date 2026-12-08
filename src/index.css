@@ -47,6 +47,27 @@
   --roadmap-edge: 100 116 139; /* slate-500 */
 }
 
+/*
+ * Chat shell layout invariant: the document never scrolls. `html`/`body`/`#root`
+ * are locked to the viewport (with a 100vh fallback for browsers without dvh),
+ * and the transcript owns the only scrollbar. Keep body's overflow hidden so no
+ * ancestor can reveal a dead strip below the pinned footer.
+ */
+html,
+body {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#root {
+  height: 100vh;
+  height: 100dvh;
+}
+
 /* Respect reduced-motion: no long theme/color transitions. */
 @media (prefers-reduced-motion: reduce) {
   *,
