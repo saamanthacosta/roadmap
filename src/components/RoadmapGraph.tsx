@@ -17,13 +17,15 @@
  * cards. The hover state is local to each graph instance, so several graphs in
  * one transcript never light up each other's cards.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { downloadBlob } from '../lib/download'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { DIFFICULTY_MESSAGE_KEYS } from '../lib/i18n/translate'
 import { roadmapExportFilename } from '../lib/roadmap/export-file'
 import { layoutRoadmap, routeMidpoint } from '../lib/roadmap/layout'
 import type { Roadmap, RoadmapDifficulty } from '../lib/roadmap/types'
+import type { LlmSettings } from '../lib/settings/llm-settings'
+import type { RoadmapChatMessage } from '../lib/streaming/use-chat-stream'
 import RoadmapNodeDialog from './RoadmapNodeDialog'
 
 const DIFFICULTY_CLASSES: Record<RoadmapDifficulty, string> = {
@@ -34,6 +36,9 @@ const DIFFICULTY_CLASSES: Record<RoadmapDifficulty, string> = {
 
 /** Minimum gap between the tooltip and the canvas edge, in px. */
 const TOOLTIP_MARGIN = 8
+
+/** Stable empty conversation for a node that has not been chatted about yet. */
+const EMPTY_NODE_MESSAGES: RoadmapChatMessage[] = []
 
 /**
  * How long after a touch `pointerdown` a `focus` event is still treated as part
@@ -67,12 +72,29 @@ export interface RoadmapGraphProps {
    * name. Absent for a defensive render with no preceding user turn.
    */
   sourcePrompt?: string
+  /** Current LLM settings, forwarded to the per-node chat. */
+  settings: LlmSettings
+  /** Whether the current provider can send; forwarded to the node chat. */
+  isConfigured: boolean
+  /** Opens AI settings from a node chat after the dialog closes itself. */
+  onOpenSettings: () => void
 }
 
-export default function RoadmapGraph({ roadmap, sourcePrompt }: RoadmapGraphProps) {
+export default function RoadmapGraph({
+  roadmap,
+  sourcePrompt,
+  settings,
+  isConfigured,
+  onOpenSettings,
+}: RoadmapGraphProps) {
   const { t } = useI18n()
   const layout = useMemo(() => layoutRoadmap(roadmap), [roadmap])
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  // Node conversations live only in this graph instance: switching sessions,
+  // reloading or regenerating the roadmap starts with empty node chats.
+  const [nodeChats, setNodeChats] = useState<Map<string, RoadmapChatMessage[]>>(
+    () => new Map(),
+  )
   const [activeEdge, setActiveEdge] = useState<ActiveEdge | null>(null)
   // `exportState` drives the buttons; `exporting` releases the scroll wrapper
   // so the clone is not clipped to the visible viewport.
@@ -103,9 +125,26 @@ export default function RoadmapGraph({ roadmap, sourcePrompt }: RoadmapGraphProp
     ? roadmap.nodes.find((node) => node.id === selectedId)
     : undefined
 
-  // A new roadmap invalidates every hovered id.
+  const selectedMessages = selectedId
+    ? nodeChats.get(selectedId) ?? EMPTY_NODE_MESSAGES
+    : EMPTY_NODE_MESSAGES
+
+  const updateNodeMessages = useCallback(
+    (nodeId: string, next: RoadmapChatMessage[]) => {
+      setNodeChats((current) => {
+        if (current.get(nodeId) === next) return current
+        const updated = new Map(current)
+        updated.set(nodeId, next)
+        return updated
+      })
+    },
+    [],
+  )
+
+  // A new roadmap invalidates every hovered id and every node conversation.
   useEffect(() => {
     setActiveEdge(null)
+    setNodeChats(new Map())
   }, [roadmap])
 
   // Opening the dialog takes over the interaction; drop the transient state.
@@ -487,6 +526,13 @@ export default function RoadmapGraph({ roadmap, sourcePrompt }: RoadmapGraphProp
       <RoadmapNodeDialog
         roadmap={roadmap}
         node={selectedNode}
+        settings={settings}
+        isConfigured={isConfigured}
+        nodeMessages={selectedMessages}
+        onNodeMessagesChange={(next) => {
+          if (selectedId) updateNodeMessages(selectedId, next)
+        }}
+        onOpenSettings={onOpenSettings}
         onClose={() => setSelectedId(undefined)}
       />
     </div>

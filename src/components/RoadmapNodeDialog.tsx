@@ -1,28 +1,70 @@
 /**
- * Details dialog for one roadmap node.
+ * Details + per-step chat dialog for one roadmap node.
  *
  * Uses the native `<dialog>` element: `showModal()` gives an inert backdrop,
  * Escape-to-close and focus restoration to the card that opened it for free.
  * The graph owns a single instance and drives it with the selected node, so
  * opening another card reuses the same element.
+ *
+ * On >= 768px the step details and its scoped chat sit side by side, each in its
+ * own scroll container. Below that the same panels become Details/Chat tabs so
+ * the dialog stays usable at phone widths without leaving the viewport.
  */
-import { useEffect, useId, useMemo, useRef } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { DIFFICULTY_MESSAGE_KEYS } from '../lib/i18n/translate'
 import type { Roadmap, RoadmapNode } from '../lib/roadmap/types'
+import type { LlmSettings } from '../lib/settings/llm-settings'
+import type { RoadmapChatMessage } from '../lib/streaming/use-chat-stream'
+import RoadmapNodeChat from './RoadmapNodeChat'
+
+/** Narrow-layout panes; ignored once both panes fit side by side. */
+type NodeTab = 'details' | 'chat'
 
 export interface RoadmapNodeDialogProps {
   roadmap: Roadmap
   /** The node to show; `undefined` closes the dialog. */
   node?: RoadmapNode
+  settings: LlmSettings
+  /** Whether the current provider can send in the node chat. */
+  isConfigured: boolean
+  /** This node's conversation, owned by the graph. */
+  nodeMessages: RoadmapChatMessage[]
+  onNodeMessagesChange: (messages: RoadmapChatMessage[]) => void
+  /** Opens AI settings; the dialog closes itself first. */
+  onOpenSettings: () => void
   /** Called after the dialog has closed, however it was dismissed. */
   onClose: () => void
 }
 
-export default function RoadmapNodeDialog({ roadmap, node, onClose }: RoadmapNodeDialogProps) {
+/** Shared tab-button styling; the selected tab is accent-underlined. */
+function tabClass(selected: boolean): string {
+  return `-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+    selected
+      ? 'border-accent text-fg'
+      : 'border-transparent text-fg-muted hover:text-fg'
+  }`
+}
+
+export default function RoadmapNodeDialog({
+  roadmap,
+  node,
+  settings,
+  isConfigured,
+  nodeMessages,
+  onNodeMessagesChange,
+  onOpenSettings,
+  onClose,
+}: RoadmapNodeDialogProps) {
   const { t } = useI18n()
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const titleId = `roadmap-node-title-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  const titleId = `roadmap-node-title-${baseId}`
+  const detailsTabId = `roadmap-node-details-tab-${baseId}`
+  const chatTabId = `roadmap-node-chat-tab-${baseId}`
+  const detailsPanelId = `roadmap-node-details-panel-${baseId}`
+  const chatPanelId = `roadmap-node-chat-panel-${baseId}`
+  const [tab, setTab] = useState<NodeTab>('details')
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -31,6 +73,12 @@ export default function RoadmapNodeDialog({ roadmap, node, onClose }: RoadmapNod
     if (node && !dialog.open) dialog.showModal()
     else if (!node && dialog.open) dialog.close()
   }, [node])
+
+  // Reopening a card starts on Details on small screens; the conversation is
+  // restored, the pane choice is not.
+  useEffect(() => {
+    setTab('details')
+  }, [node?.id])
 
   const prerequisites = useMemo(() => {
     if (!node) return []
@@ -41,6 +89,14 @@ export default function RoadmapNodeDialog({ roadmap, node, onClose }: RoadmapNod
 
   const close = () => dialogRef.current?.close()
 
+  // Close the node dialog before opening AI settings so two native modals never
+  // stack. Closing also fires `onClose`, which clears the selected node.
+  const openSettings = () => {
+    const dialog = dialogRef.current
+    if (dialog?.open) dialog.close()
+    onOpenSettings()
+  }
+
   return (
     <dialog
       ref={dialogRef}
@@ -50,11 +106,11 @@ export default function RoadmapNodeDialog({ roadmap, node, onClose }: RoadmapNod
         // A click on the dialog itself (not its content) is a backdrop click.
         if (event.target === event.currentTarget) close()
       }}
-      className="w-[min(28rem,calc(100vw-2rem))] rounded-lg bg-surface-raised p-0 text-fg shadow-xl backdrop:bg-black/40 dark:backdrop:bg-black/70"
+      className="max-h-[90dvh] w-[min(64rem,calc(100vw-2rem))] overflow-hidden rounded-lg bg-surface-raised p-0 text-fg shadow-xl backdrop:bg-black/40 dark:backdrop:bg-black/70"
     >
       {node && (
-        <div className="p-5">
-          <div className="flex items-start justify-between gap-3">
+        <div className="flex max-h-[90dvh] flex-col">
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border p-4">
             <div className="min-w-0">
               <h2 id={titleId} className="text-lg font-semibold">
                 {node.title}
@@ -74,51 +130,114 @@ export default function RoadmapNodeDialog({ roadmap, node, onClose }: RoadmapNod
             </button>
           </div>
 
-          <p className="mt-4 whitespace-pre-wrap text-sm text-fg-body">{node.summary}</p>
+          {/* Narrow layout only: Details/Chat tabs with proper tab semantics. */}
+          <div
+            role="tablist"
+            aria-label={t('nodeChat.tabsLabel')}
+            className="flex shrink-0 gap-1 border-b border-border px-4 md:hidden"
+          >
+            <button
+              type="button"
+              role="tab"
+              id={detailsTabId}
+              aria-selected={tab === 'details'}
+              aria-controls={detailsPanelId}
+              onClick={() => setTab('details')}
+              className={tabClass(tab === 'details')}
+            >
+              {t('nodeChat.tabDetails')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id={chatTabId}
+              aria-selected={tab === 'chat'}
+              aria-controls={chatPanelId}
+              onClick={() => setTab('chat')}
+              className={tabClass(tab === 'chat')}
+            >
+              {t('nodeChat.tabChat')}
+            </button>
+          </div>
 
-          <section className="mt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
-              {t('dialog.resources')}
-            </h3>
-            {node.resources.length === 0 ? (
-              <p className="mt-1 text-sm text-fg-muted">{t('dialog.none')}</p>
-            ) : (
-              <ul className="mt-1 space-y-1 text-sm">
-                {node.resources.map((resource, index) => (
-                  <li key={`${resource.title}-${index}`}>
-                    {resource.url ? (
-                      <a
-                        href={resource.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-700 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-400 dark:focus-visible:outline-blue-400"
-                      >
-                        {resource.title}
-                        <span aria-hidden="true"> ↗</span>
-                      </a>
-                    ) : (
-                      <span className="text-fg-body">{resource.title}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <div className="grid min-h-0 flex-1 grid-rows-1 md:grid-cols-2">
+            <section
+              role="tabpanel"
+              id={detailsPanelId}
+              aria-labelledby={detailsTabId}
+              className={`${
+                tab === 'details' ? 'flex' : 'hidden'
+              } min-h-0 min-w-0 flex-col overflow-y-auto md:flex`}
+            >
+              <div className="p-5">
+                <p className="whitespace-pre-wrap text-sm text-fg-body">{node.summary}</p>
 
-          <section className="mt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
-              {t('dialog.prerequisites')}
-            </h3>
-            {prerequisites.length === 0 ? (
-              <p className="mt-1 text-sm text-fg-muted">{t('dialog.noPrerequisites')}</p>
-            ) : (
-              <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-fg-body">
-                {prerequisites.map((prerequisite) => (
-                  <li key={prerequisite.id}>{prerequisite.title}</li>
-                ))}
-              </ul>
-            )}
-          </section>
+                <section className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                    {t('dialog.resources')}
+                  </h3>
+                  {node.resources.length === 0 ? (
+                    <p className="mt-1 text-sm text-fg-muted">{t('dialog.none')}</p>
+                  ) : (
+                    <ul className="mt-1 space-y-1 text-sm">
+                      {node.resources.map((resource, index) => (
+                        <li key={`${resource.title}-${index}`}>
+                          {resource.url ? (
+                            <a
+                              href={resource.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-700 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-400 dark:focus-visible:outline-blue-400"
+                            >
+                              {resource.title}
+                              <span aria-hidden="true"> ↗</span>
+                            </a>
+                          ) : (
+                            <span className="text-fg-body">{resource.title}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                <section className="mt-5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                    {t('dialog.prerequisites')}
+                  </h3>
+                  {prerequisites.length === 0 ? (
+                    <p className="mt-1 text-sm text-fg-muted">{t('dialog.noPrerequisites')}</p>
+                  ) : (
+                    <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-fg-body">
+                      {prerequisites.map((prerequisite) => (
+                        <li key={prerequisite.id}>{prerequisite.title}</li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
+            </section>
+
+            <section
+              role="tabpanel"
+              id={chatPanelId}
+              aria-labelledby={chatTabId}
+              className={`${
+                tab === 'chat' ? 'flex' : 'hidden'
+              } min-h-0 min-w-0 flex-col overflow-hidden border-border md:flex md:border-l`}
+            >
+              <RoadmapNodeChat
+                key={node.id}
+                roadmap={roadmap}
+                node={node}
+                settings={settings}
+                isConfigured={isConfigured}
+                messages={nodeMessages}
+                onMessagesChange={onNodeMessagesChange}
+                onOpenSettings={openSettings}
+              />
+            </section>
+          </div>
         </div>
       )}
     </dialog>

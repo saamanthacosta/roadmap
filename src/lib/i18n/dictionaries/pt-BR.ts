@@ -151,4 +151,21 @@ export const ptBR: Record<MessageKey, string> = {
   'dialog.none': 'Nenhum',
   'dialog.prerequisites': 'Pré-requisitos',
   'dialog.noPrerequisites': 'Nenhum — esta é uma etapa inicial.',
+
+  'nodeChat.title': 'Conversar sobre esta etapa',
+  'nodeChat.intro':
+    'Pergunte sobre esta etapa — explicações, exemplos ou por que ela vem nesta posição.',
+  'nodeChat.composerAria': 'Pergunte sobre esta etapa',
+  'nodeChat.placeholder': 'Pergunte sobre esta etapa...',
+  'nodeChat.send': 'Enviar',
+  'nodeChat.stop': 'Parar',
+  'nodeChat.starterExplain': 'Explique esta etapa de forma mais simples',
+  'nodeChat.starterExample': 'Me dê um exercício prático para esta etapa',
+  'nodeChat.starterPrerequisite': 'Por que esta etapa vem nesta posição?',
+  'nodeChat.thinking': 'Pensando…',
+  'nodeChat.answering': 'Respondendo…',
+  'nodeChat.stopped': 'Interrompido — resposta parcial mantida.',
+  'nodeChat.tabsLabel': 'Visões da etapa',
+  'nodeChat.tabDetails': 'Detalhes',
+  'nodeChat.tabChat': 'Conversa',
 }

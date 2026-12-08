@@ -264,6 +264,9 @@ export default function App() {
                         <RoadmapGraph
                           roadmap={msg.roadmap}
                           sourcePrompt={sourcePrompt}
+                          settings={settings}
+                          isConfigured={isConfigured}
+                          onOpenSettings={() => setSettingsOpen(true)}
                         />
                         <RawReply content={msg.content} />
                       </div>

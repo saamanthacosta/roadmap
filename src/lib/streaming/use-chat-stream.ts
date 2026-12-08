@@ -27,6 +27,15 @@ import {
   type ChatStreamStatus,
 } from './chat-stream'
 
+/**
+ * How a settled reply is finalized.
+ *
+ * `roadmap` parses the reply as the roadmap JSON and detects refusals; the main
+ * chat uses it. `node-chat` treats the reply as plain prose and skips both, so
+ * a scoped conversation never attaches graph fields or an off-topic refusal.
+ */
+export type ChatStreamMode = 'roadmap' | 'node-chat'
+
 export interface UseChatStreamOptions {
   /**
    * Prepended as a `system` message to every request. It is deliberately not
@@ -44,6 +53,11 @@ export interface UseChatStreamOptions {
    * that started the run even after the active session switched.
    */
   onMessagesChange?: (messages: RoadmapChatMessage[]) => void
+  /**
+   * Reply contract for this conversation. Defaults to `roadmap`; `node-chat`
+   * skips roadmap parsing, `roadmapError` and off-topic detection.
+   */
+  mode?: ChatStreamMode
 }
 
 /** Stable empty history so an uncontrolled caller never re-renders on a new [] */
@@ -270,15 +284,19 @@ export function finalizeRoadmap(
  * assistant turn are never touched, and an unchanged result (including its
  * terminal `streamStatus`) keeps the same array reference so React can skip a
  * render.
+ *
+ * In `node-chat` mode there is no roadmap result: the turn keeps its prose and
+ * terminal status but never gains `roadmap`, `roadmapError` or `offTopic`.
  */
 export function applyRoadmapFinalization(
   messages: RoadmapChatMessage[],
   state: Pick<ChatStreamState, 'status' | 'text'>,
+  mode: ChatStreamMode = 'roadmap',
 ): RoadmapChatMessage[] {
   const last = messages[messages.length - 1]
   if (!last || last.role !== 'assistant') return messages
 
-  const finalization = finalizeRoadmap(state)
+  const finalization: RoadmapFinalization = mode === 'node-chat' ? {} : finalizeRoadmap(state)
   if (
     last.roadmap === finalization.roadmap &&
     last.roadmapError === finalization.roadmapError &&
@@ -314,7 +332,7 @@ export function useChatStream(
   settings: LlmSettings,
   options: UseChatStreamOptions = {},
 ): UseChatStream {
-  const { systemPrompt, onMessagesChange } = options
+  const { systemPrompt, onMessagesChange, mode = 'roadmap' } = options
   const messages = options.messages ?? EMPTY_MESSAGES
   const [status, setStatus] = useState<ChatStreamStatus>('idle')
   const [text, setText] = useState('')
@@ -385,7 +403,7 @@ export function useChatStream(
 
       void stream.start().then((final) => {
         // Always settle onto the owning session, even if it was superseded.
-        const next = applyRoadmapFinalization(applyStreamUpdate(working, final), final)
+        const next = applyRoadmapFinalization(applyStreamUpdate(working, final), final, mode)
         emit(next)
 
         if (runId !== runIdRef.current) return
@@ -396,7 +414,7 @@ export function useChatStream(
         setStopReason(final.stopReason)
       })
     },
-    [settings, systemPrompt, onMessagesChange],
+    [settings, systemPrompt, onMessagesChange, mode],
   )
 
   const stop = useCallback(() => {

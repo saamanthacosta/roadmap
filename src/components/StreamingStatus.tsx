@@ -29,9 +29,14 @@ const ACTIVE_PHASES: Record<StreamingStatusPhase, boolean> = {
 
 export interface StreamingStatusProps {
   phase: StreamingStatusPhase
+  /**
+   * Optional copy override. The node chat uses it so its stopped state does not
+   * read the roadmap-specific default; the main chat keeps its labels.
+   */
+  label?: string
 }
 
-export default function StreamingStatus({ phase }: StreamingStatusProps) {
+export default function StreamingStatus({ phase, label }: StreamingStatusProps) {
   const { t } = useI18n()
   const active = ACTIVE_PHASES[phase]
 
@@ -52,7 +57,7 @@ export default function StreamingStatus({ phase }: StreamingStatusProps) {
             : 'bg-fg-muted'
         }`}
       />
-      {t(LABEL_KEYS[phase])}
+      {label ?? t(LABEL_KEYS[phase])}
     </p>
   )
 }

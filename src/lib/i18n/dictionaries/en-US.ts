@@ -152,6 +152,23 @@ export const enUS = {
   'dialog.none': 'None',
   'dialog.prerequisites': 'Prerequisites',
   'dialog.noPrerequisites': 'None — this is a starting step.',
+
+  'nodeChat.title': 'Chat about this step',
+  'nodeChat.intro':
+    'Ask about this step — explanations, examples or why it comes where it does.',
+  'nodeChat.composerAria': 'Ask about this step',
+  'nodeChat.placeholder': 'Ask about this step...',
+  'nodeChat.send': 'Send',
+  'nodeChat.stop': 'Stop',
+  'nodeChat.starterExplain': 'Explain this step more simply',
+  'nodeChat.starterExample': 'Give me a practical exercise for this step',
+  'nodeChat.starterPrerequisite': 'Why does this step come where it does?',
+  'nodeChat.thinking': 'Thinking…',
+  'nodeChat.answering': 'Answering…',
+  'nodeChat.stopped': 'Stopped — partial answer kept.',
+  'nodeChat.tabsLabel': 'Step views',
+  'nodeChat.tabDetails': 'Details',
+  'nodeChat.tabChat': 'Chat',
 } as const
 
 /** Every message key the app knows about. */

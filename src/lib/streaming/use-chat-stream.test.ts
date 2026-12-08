@@ -651,3 +651,84 @@ describe('applyStreamUpdate — settle', () => {
     expect(applyStreamUpdate(history, { status: 'streaming', text: 'x' })).toBe(history)
   })
 })
+
+describe('applyRoadmapFinalization — node-chat mode', () => {
+  it('keeps a prose reply without roadmap, roadmapError or offTopic', () => {
+    const history: RoadmapChatMessage[] = [user('explain'), assistant('A short prose answer.')]
+
+    const next = applyRoadmapFinalization(
+      history,
+      { status: 'done', text: 'A short prose answer.' },
+      'node-chat',
+    )
+
+    expect(next[1]).toEqual({
+      role: 'assistant',
+      content: 'A short prose answer.',
+      streamStatus: 'done',
+    })
+    expect(next[1].roadmap).toBeUndefined()
+    expect(next[1].roadmapError).toBeUndefined()
+    expect(next[1].offTopic).toBeUndefined()
+  })
+
+  it('does not parse roadmap JSON in a node conversation', () => {
+    const history: RoadmapChatMessage[] = [user('plan me'), assistant(ROADMAP_JSON)]
+
+    const next = applyRoadmapFinalization(
+      history,
+      { status: 'done', text: ROADMAP_JSON },
+      'node-chat',
+    )
+
+    expect(next[1].roadmap).toBeUndefined()
+    expect(next[1].roadmapError).toBeUndefined()
+  })
+
+  it('does not treat an OFF_TOPIC sentinel as a refusal', () => {
+    const text = 'OFF_TOPIC: mentioned while explaining the step'
+    const history: RoadmapChatMessage[] = [user('explain'), assistant(text)]
+
+    const next = applyRoadmapFinalization(history, { status: 'done', text }, 'node-chat')
+
+    expect(next[1].offTopic).toBeUndefined()
+    expect(next[1].roadmapError).toBeUndefined()
+  })
+
+  it('still records a stopped status without a parse error', () => {
+    const history: RoadmapChatMessage[] = [
+      user('explain'),
+      { role: 'assistant', content: 'partial', streamStatus: 'streaming' },
+    ]
+
+    const next = applyRoadmapFinalization(
+      history,
+      { status: 'stopped', text: 'partial' },
+      'node-chat',
+    )
+
+    expect(next[1]).toEqual({
+      role: 'assistant',
+      content: 'partial',
+      streamStatus: 'stopped',
+    })
+    expect(next[1].roadmapError).toBeUndefined()
+  })
+
+  it('clears stale graph fields from a turn in node-chat mode', () => {
+    const history: RoadmapChatMessage[] = [
+      {
+        role: 'assistant',
+        content: 'prose',
+        roadmapError: 'stale',
+        offTopic: 'stale',
+      },
+    ]
+
+    const next = applyRoadmapFinalization(history, { status: 'done', text: 'prose' }, 'node-chat')
+
+    expect(next[0].roadmapError).toBeUndefined()
+    expect(next[0].offTopic).toBeUndefined()
+    expect(next[0].streamStatus).toBe('done')
+  })
+})
