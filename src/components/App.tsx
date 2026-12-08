@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import AppHeader from './AppHeader'
+import ChatSidebar from './ChatSidebar'
 import RoadmapGraph from './RoadmapGraph'
 import SettingsModal from './SettingsModal'
 import StepSizeControl from './StepSizeControl'
 import StreamingStatus from './StreamingStatus'
 import TurnNotice from './TurnNotice'
-import { buildRoadmapSystemPrompt, type RoadmapStepSize } from '../lib/roadmap/prompt'
+import { useChatSessions } from '../lib/chat/use-chat-sessions'
+import { buildRoadmapSystemPrompt } from '../lib/roadmap/prompt'
 import { useI18n } from '../lib/i18n/i18n-context'
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { resolveProvider } from '../lib/settings/llm-settings'
@@ -70,8 +72,15 @@ function RawReply({ content, reason }: { content: string; reason?: string }) {
 export default function App() {
   const { t } = useI18n()
   const [message, setMessage] = useState('')
-  const [stepSize, setStepSize] = useState<RoadmapStepSize>('auto')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  // The session store owns every transcript and the per-session step size, so
+  // switching topics never mutates the conversation on screen.
+  const chats = useChatSessions()
+  const activeSession = chats.activeSession
+  const stepSize = activeSession.stepSize
+
   const {
     settings,
     save,
@@ -85,13 +94,31 @@ export default function App() {
   // Built per render so a size change applies to the next send; earlier turns
   // keep the roadmap they already produced.
   const systemPrompt = buildRoadmapSystemPrompt({ size: stepSize })
-  const { messages, streaming, text, status, send, stop } = useChatStream(settings, {
-    systemPrompt,
-  })
+  const { messages, streaming, send, stop, reset } = useChatStream(
+    settings,
+    {
+      systemPrompt,
+      messages: activeSession.messages,
+      // Captured per send: a stream that settles after a switch still writes to
+      // the session that started it.
+      onMessagesChange: (next) => chats.updateMessages(activeSession.id, next),
+    },
+  )
 
   // Auto-scroll follows new streamed content unless the user has scrolled up.
   const transcriptRef = useRef<HTMLElement | null>(null)
   const stickToBottomRef = useRef(true)
+
+  // Switching sessions aborts the outgoing stream (its partial reply settles
+  // onto the source session) and starts the destination with a clean composer.
+  const previousActiveId = useRef(activeSession.id)
+  useEffect(() => {
+    if (previousActiveId.current === activeSession.id) return
+    previousActiveId.current = activeSession.id
+    reset()
+    setMessage('')
+    stickToBottomRef.current = true
+  }, [activeSession.id, reset])
 
   // Composer grows with its content up to COMPOSER_MAX_HEIGHT, then scrolls.
   const composerRef = useRef<HTMLTextAreaElement | null>(null)
@@ -139,15 +166,32 @@ export default function App() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-surface text-fg">
-      <AppHeader onOpenSettings={() => setSettingsOpen(true)} />
+      <AppHeader
+        onOpenSettings={() => setSettingsOpen(true)}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
+      />
 
-      <main
-        ref={transcriptRef}
-        onScroll={handleScroll}
-        data-testid="transcript"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-      >
-        <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <ChatSidebar
+          sessions={chats.sessions}
+          activeId={chats.activeId}
+          storageAvailable={chats.storageAvailable}
+          onCreate={chats.create}
+          onSelect={chats.select}
+          onRename={chats.rename}
+          onDelete={chats.remove}
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+        />
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main
+            ref={transcriptRef}
+            onScroll={handleScroll}
+            data-testid="transcript"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          >
+            <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
           {messages.length === 0 ? (
             <div
               data-testid="empty-state"
@@ -177,24 +221,20 @@ export default function App() {
           ) : (
             <div className="space-y-3">
               {messages.map((msg, i) => {
-                const isTrailing = i === messages.length - 1
                 // Name this turn's export after the user prompt that produced
                 // it; each graph keeps its own prompt across follow-ups.
                 const sourcePrompt =
                   msg.role === 'assistant'
                     ? nearestPriorUserContent(messages, i)
                     : undefined
-                // The trailing turn reads the live hook state; earlier turns
-                // keep their own terminal status so a follow-up send cannot
-                // resurrect a stopped/error fragment.
+                // Every assistant turn renders from its own stored state. The
+                // controlled hook keeps this array current token-by-token while
+                // a run is in flight, and after a switch or reload the hook is
+                // idle — reading the live status/text here would turn a stored
+                // graph (or a stopped partial) back into “Thinking…”.
                 const phase = deriveStreamPhase({
-                  status:
-                    msg.role === 'assistant'
-                      ? isTrailing
-                        ? status
-                        : (msg.streamStatus ?? 'done')
-                      : 'idle',
-                  text: isTrailing ? text : msg.content,
+                  status: msg.role === 'assistant' ? (msg.streamStatus ?? 'done') : 'idle',
+                  text: msg.content,
                   roadmap: msg.roadmap,
                   roadmapError: msg.roadmapError,
                   offTopic: msg.offTopic,
@@ -274,13 +314,16 @@ export default function App() {
               })}
             </div>
           )}
-        </div>
-      </main>
+            </div>
+          </main>
 
-      <footer className="shrink-0 border-t border-border bg-surface/95 backdrop-blur">
+          <footer className="shrink-0 border-t border-border bg-surface/95 backdrop-blur">
         <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
           <div className="mb-2">
-            <StepSizeControl value={stepSize} onChange={setStepSize} />
+            <StepSizeControl
+              value={stepSize}
+              onChange={(size) => chats.updateStepSize(activeSession.id, size)}
+            />
           </div>
           <div className="flex items-end gap-2 rounded-2xl border border-border bg-surface-raised p-2 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent">
             <textarea
@@ -344,7 +387,9 @@ export default function App() {
             </p>
           )}
         </div>
-      </footer>
+          </footer>
+        </div>
+      </div>
 
       <SettingsModal
         open={settingsOpen}

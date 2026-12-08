@@ -33,7 +33,21 @@ export interface UseChatStreamOptions {
    * added to `messages`, so the conversation UI never shows it.
    */
   systemPrompt?: string
+  /**
+   * Controlled history. The caller owns the transcript (one array per session);
+   * the hook never keeps its own copy. Omit for an internal empty history.
+   */
+  messages?: RoadmapChatMessage[]
+  /**
+   * Called with the next history on send, on every coalesced stream flush and
+   * on settle. Captured per send, so a late flush still targets the session
+   * that started the run even after the active session switched.
+   */
+  onMessagesChange?: (messages: RoadmapChatMessage[]) => void
 }
+
+/** Stable empty history so an uncontrolled caller never re-renders on a new [] */
+const EMPTY_MESSAGES: RoadmapChatMessage[] = []
 
 /**
  * A visible chat turn plus the roadmap resolved from it.
@@ -89,6 +103,12 @@ export interface UseChatStream {
   send: (text: string) => void
   /** Abort the in-flight stream, keeping the partial reply marked `stopped`. */
   stop: () => void
+  /**
+   * Abort any stream for this session and clear the live status/text. Used on
+   * session switches; a running stream still settles its partial reply onto
+   * the session that started it.
+   */
+  reset: () => void
 }
 
 /** Map the persisted, provider-agnostic settings onto one call's config. */
@@ -294,8 +314,8 @@ export function useChatStream(
   settings: LlmSettings,
   options: UseChatStreamOptions = {},
 ): UseChatStream {
-  const { systemPrompt } = options
-  const [messages, setMessages] = useState<RoadmapChatMessage[]>([])
+  const { systemPrompt, onMessagesChange } = options
+  const messages = options.messages ?? EMPTY_MESSAGES
   const [status, setStatus] = useState<ChatStreamStatus>('idle')
   const [text, setText] = useState('')
   const [stopReason, setStopReason] = useState<StopReason | undefined>(undefined)
@@ -305,16 +325,39 @@ export function useChatStream(
   const streamRef = useRef<ChatStream | undefined>(undefined)
   const busyRef = useRef(false)
 
+  // The latest controlled history, used as the base for the next send. Kept in
+  // a ref so `send` does not have to be rebuilt on every streamed token.
+  const messagesRef = useRef<RoadmapChatMessage[]>(messages)
+  messagesRef.current = messages
+
+  // Increments on send/reset so a superseded run (aborted on a session switch)
+  // cannot overwrite the live status of the session now on screen.
+  const runIdRef = useRef(0)
+
   const send = useCallback(
     (raw: string) => {
       const content = raw.trim()
       if (!content || busyRef.current) return
       busyRef.current = true
 
-      const history: RoadmapChatMessage[] = [...messages, { role: 'user', content }]
-      // Reserve the assistant turn so the reply card renders as soon as the
-      // request starts (empty text = loading) and fills in token-by-token.
-      setMessages([...history, { role: 'assistant', content: '' }])
+      const runId = runIdRef.current + 1
+      runIdRef.current = runId
+      const emit = onMessagesChange ?? (() => {})
+
+      const history: RoadmapChatMessage[] = [
+        ...messagesRef.current,
+        { role: 'user', content },
+      ]
+      // Local working copy owned by this run: React prop changes (e.g. the
+      // active session switching) never bleed into the transcript that settles
+      // onto the session that started it.
+      let working: RoadmapChatMessage[] = [
+        ...history,
+        // The placeholder carries its own status from the first render, so the
+        // view never needs the hook's live state to know a turn is in flight.
+        { role: 'assistant', content: '', streamStatus: 'streaming' },
+      ]
+      emit(working)
       setText('')
       setStopReason(undefined)
       setStatus('streaming')
@@ -324,34 +367,52 @@ export function useChatStream(
         config: toProviderConfig(settings),
         request: { messages: buildRequestMessages(history, systemPrompt) },
         onUpdate: (state: ChatStreamState) => {
-          setText(state.text)
-          setStatus(state.status)
-          setStopReason(state.stopReason)
+          if (runId === runIdRef.current) {
+            setText(state.text)
+            setStatus(state.status)
+            setStopReason(state.stopReason)
+          }
           // Grow the trailing assistant card in place on every coalesced flush,
           // so the reply is visible token-by-token while it streams.
-          setMessages((prev) => applyStreamUpdate(prev, state))
+          const next = applyStreamUpdate(working, state)
+          if (next !== working) {
+            working = next
+            emit(next)
+          }
         },
       })
       streamRef.current = stream
 
       void stream.start().then((final) => {
+        // Always settle onto the owning session, even if it was superseded.
+        const next = applyRoadmapFinalization(applyStreamUpdate(working, final), final)
+        emit(next)
+
+        if (runId !== runIdRef.current) return
         busyRef.current = false
         streamRef.current = undefined
         setText(final.text)
         setStatus(final.status)
         setStopReason(final.stopReason)
-        // Fold the settled text and its roadmap onto the assistant turn that
-        // produced them. Prior turns keep their own graph.
-        setMessages((prev) =>
-          applyRoadmapFinalization(applyStreamUpdate(prev, final), final),
-        )
       })
     },
-    [messages, settings, systemPrompt],
+    [settings, systemPrompt, onMessagesChange],
   )
 
   const stop = useCallback(() => {
     streamRef.current?.abort()
+  }, [])
+
+  const reset = useCallback(() => {
+    // Supersede the run first; the aborted stream still emits its stopped
+    // partial reply to the owning session, but no longer touches this state.
+    runIdRef.current += 1
+    streamRef.current?.abort()
+    streamRef.current = undefined
+    busyRef.current = false
+    setText('')
+    setStatus('idle')
+    setStopReason(undefined)
   }, [])
 
   return {
@@ -362,5 +423,6 @@ export function useChatStream(
     stopReason,
     send,
     stop,
+    reset,
   }
 }

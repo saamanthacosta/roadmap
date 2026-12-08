@@ -19,6 +19,21 @@ export const enUS = {
   'header.openSettings': 'Open AI settings',
   'header.settingsTooltip': 'AI settings',
 
+  'sidebar.open': 'Open chat list',
+  'sidebar.newChat': 'New chat',
+  'sidebar.sessionsLabel': 'Chat sessions',
+  'sidebar.untitled': 'New chat',
+  'sidebar.rename': 'Rename',
+  'sidebar.renameLabel': 'Rename chat',
+  'sidebar.delete': 'Delete',
+  'sidebar.deleteConfirmTitle': 'Delete this chat?',
+  'sidebar.deleteConfirmBody': 'This will permanently remove "{title}".',
+  'sidebar.cancel': 'Cancel',
+  'sidebar.sessionMenu': 'Chat options',
+  'sidebar.empty': 'No chats yet. Start a new one.',
+  'sidebar.persistenceWarning':
+    "Chats won't be saved in this browser — storage is blocked or full. They last only until you reload.",
+
   'locale.en-US': 'English (United States)',
   'locale.pt-BR': 'Português (Brasil)',
 

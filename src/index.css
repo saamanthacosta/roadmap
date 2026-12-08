@@ -49,8 +49,10 @@
 
 /*
  * Chat shell layout invariant: the document never scrolls. `html`/`body`/`#root`
- * are locked to the viewport (with a 100vh fallback for browsers without dvh),
- * and the transcript owns the only scrollbar. Keep body's overflow hidden so no
+ * are locked to the viewport (with a 100vh fallback for browsers without dvh).
+ * The transcript and the session sidebar list each own their own vertical
+ * scrolling, and the chat column uses `min-w-0` so a wide roadmap graph never
+ * forces page-level horizontal scroll. Keep body's overflow hidden so no
  * ancestor can reveal a dead strip below the pinned footer.
  */
 html,

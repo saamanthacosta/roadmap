@@ -475,6 +475,35 @@ describe('applyRoadmapFinalization — per-turn roadmaps', () => {
   })
 })
 
+describe('controlled history composition', () => {
+  it('composes coalesced flushes against the latest emitted array', () => {
+    // Mirrors the controlled hook: each flush folds into the previous emitted
+    // array rather than into the caller's original prop.
+    let working: RoadmapChatMessage[] = [user('hi'), assistant('')]
+    working = applyStreamUpdate(working, { status: 'streaming', text: '' })
+    working = applyStreamUpdate(working, { status: 'streaming', text: 'Hel' })
+    working = applyStreamUpdate(working, { status: 'streaming', text: 'Hello' })
+
+    expect(working).toEqual([
+      user('hi'),
+      { role: 'assistant', content: 'Hello', streamStatus: 'streaming' },
+    ])
+  })
+
+  it('finalizes onto the composed array without losing the terminal status', () => {
+    let working: RoadmapChatMessage[] = [user('plan me'), assistant('')]
+    working = applyStreamUpdate(working, { status: 'streaming', text: ROADMAP_JSON })
+    working = applyRoadmapFinalization(
+      applyStreamUpdate(working, { status: 'done', text: ROADMAP_JSON }),
+      { status: 'done', text: ROADMAP_JSON },
+    )
+
+    expect(working).toHaveLength(2)
+    expect(working[1].streamStatus).toBe('done')
+    expect(working[1].roadmap?.title).toBe('Learn TypeScript')
+  })
+})
+
 describe('applyStreamUpdate — token-by-token rendering', () => {
   it('grows the trailing assistant content to the accumulated text', () => {
     const history = [user('hi'), assistant('')]

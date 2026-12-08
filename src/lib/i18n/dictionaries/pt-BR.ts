@@ -18,6 +18,21 @@ export const ptBR: Record<MessageKey, string> = {
   'header.openSettings': 'Abrir configurações de IA',
   'header.settingsTooltip': 'Configurações de IA',
 
+  'sidebar.open': 'Abrir lista de conversas',
+  'sidebar.newChat': 'Nova conversa',
+  'sidebar.sessionsLabel': 'Sessões de conversa',
+  'sidebar.untitled': 'Nova conversa',
+  'sidebar.rename': 'Renomear',
+  'sidebar.renameLabel': 'Renomear conversa',
+  'sidebar.delete': 'Excluir',
+  'sidebar.deleteConfirmTitle': 'Excluir esta conversa?',
+  'sidebar.deleteConfirmBody': 'Isso removerá "{title}" permanentemente.',
+  'sidebar.cancel': 'Cancelar',
+  'sidebar.sessionMenu': 'Opções da conversa',
+  'sidebar.empty': 'Nenhuma conversa ainda. Comece uma nova.',
+  'sidebar.persistenceWarning':
+    'As conversas não serão salvas neste navegador — o armazenamento está bloqueado ou cheio. Elas duram até você recarregar a página.',
+
   'locale.en-US': 'English (United States)',
   'locale.pt-BR': 'Português (Brasil)',
 

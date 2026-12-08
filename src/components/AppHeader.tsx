@@ -19,6 +19,8 @@ export interface AppHeaderProps {
   title?: string
   /** Opens the AI settings modal. */
   onOpenSettings: () => void
+  /** Opens the chat session drawer below the `md` breakpoint. */
+  onToggleSidebar: () => void
 }
 
 const buttonClass =
@@ -137,7 +139,7 @@ type OpenMenu = 'language' | 'theme'
 
 type ItemRefs = { current: Array<HTMLLIElement | null> }
 
-export default function AppHeader({ title, onOpenSettings }: AppHeaderProps) {
+export default function AppHeader({ title, onOpenSettings, onToggleSidebar }: AppHeaderProps) {
   const { locale, setLocale, t } = useI18n()
   const { mode, setMode } = useTheme()
   const [openMenu, setOpenMenu] = useState<OpenMenu | null>(null)
@@ -265,9 +267,31 @@ export default function AppHeader({ title, onOpenSettings }: AppHeaderProps) {
   return (
     <header className="shrink-0 px-4 pb-2 pt-4 sm:px-6">
       <div className="mx-auto flex w-full max-w-5xl flex-nowrap items-center justify-between gap-2">
-        <h1 className="min-w-0 truncate text-lg font-bold text-gray-900 sm:text-2xl dark:text-gray-100">
-          {resolvedTitle}
-        </h1>
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label={t('sidebar.open')}
+            title={t('sidebar.open')}
+            className={`${buttonClass} md:hidden`}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+            >
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <h1 className="min-w-0 truncate text-lg font-bold text-gray-900 sm:text-2xl dark:text-gray-100">
+            {resolvedTitle}
+          </h1>
+        </div>
         <div className="flex shrink-0 items-center gap-1">
           <div className="relative">
             <button

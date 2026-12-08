@@ -235,11 +235,23 @@ No graph, layout or animation library is used: the runtime dependencies stay Rea
 
 ### Chat shell layout
 
-The chat shell is a viewport-height flex column with a single scroll container:
+The chat shell is a viewport-height flex column. The header spans the top; below it an inner flex row holds the session sidebar and the chat column:
 
 - `html`, `body` and `#root` are locked to the viewport. `#root` uses `100dvh` with a `100vh` fallback, and `body` sets `overflow: hidden`, so the document itself never scrolls and no ancestor can expose a blank strip beneath the footer.
-- The transcript (`main` in `src/components/App.tsx`) is the only scroll container — `min-h-0 flex-1 overflow-y-auto overscroll-contain`. Auto-scroll and stick-to-bottom behaviour live there and are unchanged.
+- The transcript (`main` in `src/components/App.tsx`) and the session list (`ChatSidebar`) are the only scroll containers — both `min-h-0 flex-1 overflow-y-auto overscroll-contain` inside their own columns. Auto-scroll and stick-to-bottom behaviour live on the transcript.
+- The chat column is `min-w-0 flex-1`, so a wide roadmap graph scrolls inside its own message card instead of forcing page-level horizontal scroll.
 - The header and footer are `shrink-0` and sit flush against the top and bottom of the viewport; the footer is not `fixed` or `sticky` because the locked shell already pins it. When the footer grows (multiline composer, wrapped step control), the transcript shrinks instead of pushing the footer off-screen.
+
+### Chat sessions
+
+Every topic keeps its own conversation instead of sharing one history (ROADMAP-34). The store lives in `src/lib/chat/`:
+
+- **Session model** (`sessions.ts`) — `ChatSession` = `{ id, title, createdAt, updatedAt, messages: RoadmapChatMessage[], stepSize }`. The transcript includes the per-turn `roadmap`, `roadmapError`, `offTopic` and terminal metadata, so switching back restores the original graphs and statuses. Ids are UUIDs (`crypto.randomUUID()` with an RFC 4122 fallback), never derived from titles.
+- **Persistence** — one versioned key, `roadmap.chat.sessions.v1`, holding `{ version, sessions, activeId }`. Payloads are parsed defensively: corrupt JSON, an unknown version or invalid entries start clean rather than throw. Only listed sessions are stored, newest first, capped at **50**; past the cap the least-recently-updated session is pruned (the active one is kept). A blocked/full/absent `localStorage` falls back to in-memory sessions and the sidebar shows a "won't be saved" notice.
+- **Draft rule** — a new chat is an unlisted draft; it enters the sidebar on its first user message, titled from that prompt (whitespace collapsed, truncated at a word boundary). A blank rename falls back to the derived title; a session with no prompt shows the localized "New chat" label.
+- **React binding** (`use-chat-sessions.ts`) — exposes `sessions`, `activeId`, `activeSession`, `create`, `select`, `rename`, `remove`, `updateMessages` and `updateStepSize`. Persistence is debounced 250 ms because a streaming reply emits a new transcript per animation frame.
+- **Controlled chat hook** (`use-chat-stream.ts`) — the hook no longer owns history. `App` passes `messages` + `onMessagesChange`, and the hook folds each streamed update into a local working copy (so a late flush still targets the session that started it). `reset()` aborts the outgoing stream on a session switch; its partial reply settles onto the source session marked `stopped` while the destination stays untouched. Composer drafts are cleared on switch.
+- **Sidebar** (`src/components/ChatSidebar.tsx`) — a fixed `md` column with a "New chat" action and one row per session (`aria-current` on the active one), inline rename (Enter saves, Escape cancels), and an explicit confirmation before delete. Below `md` the same list opens as a native `<dialog>` drawer from the header toggle, with backdrop, Escape-to-close, focus trapping and focus restoration. The list scrolls independently of the transcript.
 
 ### Optional proxy
 
@@ -443,7 +455,8 @@ The proxy reads its own variables from the Lambda environment (or the local harn
     ├── main.tsx            # React root
     ├── index.css           # Tailwind entry, imported by main.tsx
     ├── components/
-    │   ├── App.tsx          # Chat UI — message list, composer, send handler
+    │   ├── App.tsx          # Chat shell — sessions, message list, composer, send handler
+    │   ├── ChatSidebar.tsx  # Session list; fixed column + native <dialog> mobile drawer
     │   ├── RoadmapGraph.tsx # Layered DAG: SVG edges + positioned card buttons
     │   ├── RoadmapNodeDialog.tsx # Native <dialog> with node details
     │   └── SettingsPanel.tsx # Provider / key-or-token / model / base-URL panel
@@ -452,6 +465,10 @@ The proxy reads its own variables from the Lambda environment (or the local harn
     │   ├── upstream.ts          # Pure path → upstream mapping, header lists, token compare
     │   └── handler.test.ts      # Local upstream HTTP server + fake response stream
     └── lib/
+        ├── chat/            # Multi-session store (ROADMAP-34)
+        │   ├── sessions.ts         # ChatSession, versioned load/save, normalize, cap/prune
+        │   ├── sessions.test.ts    # Parse/version/corrupt, cap/prune, round-trip, storage failures
+        │   └── use-chat-sessions.ts # React binding + draft rule + debounced persistence
         ├── llm/             # Provider-agnostic adapter layer (ROADMAP-14)
         │   ├── types.ts             # ChatRequest, StreamDelta, ProviderConfig, ProviderError, LLMProvider
         │   ├── registry.ts          # id → adapter map + getProvider()
@@ -486,8 +503,8 @@ The proxy reads its own variables from the Lambda environment (or the local harn
             ├── chat-stream.test.ts  # Vitest coverage for the engine
             ├── stream-phase.ts      # Visible turn phase (incl. off-topic) + progress helper
             ├── stream-phase.test.ts # Vitest coverage for phase precedence
-            ├── use-chat-stream.ts   # useChatStream: settings → config → streamed messages → per-turn roadmap
-            └── use-chat-stream.test.ts # Vitest coverage for request assembly + per-turn finalization
+            ├── use-chat-stream.ts   # useChatStream: controlled history → streamed messages → per-turn roadmap
+            └── use-chat-stream.test.ts # Vitest coverage for request assembly, composition + per-turn finalization
 ```
 
 ---
@@ -499,6 +516,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 - Vite + React 19 + TypeScript + Tailwind scaffolding
 - Chat UI: message list, text input, send button, streamed `ChatMessage[]` history with role labels
 - Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, and terminal failures render as per-turn in-chat cards (`TurnNotice`) with a cause-specific hint, HTTP status and the provider body behind a disclosure; invalid replies get an amber warning card while idle/loading/streaming/stopped/no-key states stay distinct
+- Chat sessions (`src/lib/chat/`, `src/components/ChatSidebar.tsx`): one isolated transcript per topic with per-session step size, persisted to `roadmap.chat.sessions.v1` (defensive parse, 50-session cap with least-recently-updated pruning, in-memory fallback), a newest-first sidebar with inline rename and confirmed delete, and a mobile native-`<dialog>` drawer opened from the header
 - Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `buildRoadmapSystemPrompt` with `STEP_RANGES`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
 - Roadmap size + off-topic refusal (`src/lib/roadmap/prompt.ts`, `src/lib/roadmap/off-topic.ts`, `src/components/StepSizeControl.tsx`, `src/components/TurnNotice.tsx`, `src/lib/streaming/stream-phase.ts`): an *Approximate steps* control (Auto 5–12 default, Compact 5–7, Standard 8–12, Detailed 13–20) rebuilds the next request's prompt without touching earlier graphs; an `OFF_TOPIC:` reply becomes its own `off-topic` phase and a politely announced amber notice card (model sentence or fallback copy plus a study-topic hint), never the invalid-roadmap warning, while a missing/malformed sentinel still falls back to it
 - Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
