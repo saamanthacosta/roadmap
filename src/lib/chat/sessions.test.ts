@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CHAT_SESSIONS_STORAGE_KEY,
   CHAT_SESSIONS_VERSION,
+  LEGACY_CHAT_SESSIONS_STORAGE_KEY,
+  LEGACY_CHAT_SESSIONS_VERSION,
   MAX_SESSIONS,
   SESSION_TITLE_MAX,
   capSessions,
@@ -15,6 +17,7 @@ import {
   sortSessions,
   withMessages,
   withStepSize,
+  withStudyKit,
   type ChatSession,
 } from './sessions'
 
@@ -54,6 +57,11 @@ function writeRaw(payload: unknown): void {
   )
 }
 
+/** Write a raw payload to the legacy v1 key. */
+function writeLegacyRaw(payload: unknown): void {
+  localStorage.setItem(LEGACY_CHAT_SESSIONS_STORAGE_KEY, JSON.stringify(payload))
+}
+
 function listedSession(overrides: Partial<ChatSession> = {}): ChatSession {
   return createSession({
     createdAt: 1_000,
@@ -83,6 +91,7 @@ describe('createSession', () => {
     expect(session.title).toBe('')
     expect(session.messages).toEqual([])
     expect(session.stepSize).toBe('auto')
+    expect(session.studyKit).toEqual({})
     expect(session.createdAt).toBe(session.updatedAt)
   })
 
@@ -190,6 +199,62 @@ describe('withStepSize', () => {
   })
 })
 
+describe('withStudyKit', () => {
+  const studyCards = {
+    cards: [{ id: 'ownership', front: 'Ownership', back: 'One owner at a time.' }],
+    marks: {},
+  }
+
+  it('merges a patch and preserves other artifacts', () => {
+    const session = listedSession({
+      studyKit: {
+        studyCards,
+        mindMap: { root: { id: 'root', label: 'Rust', children: [] } },
+      },
+    })
+
+    const next = withStudyKit(session, {
+      questionCards: {
+        cards: [{ id: 'q', prompt: 'p', kind: 'input', answer: 'a' }],
+        attempts: {},
+      },
+    })
+
+    expect(next.studyKit.questionCards?.cards).toHaveLength(1)
+    expect(next.studyKit.studyCards).toEqual(studyCards)
+    expect(next.studyKit.mindMap?.root.label).toBe('Rust')
+  })
+
+  it('replaces only the artifact in the patch', () => {
+    const session = listedSession({ studyKit: { studyCards } })
+    const regenerated = {
+      cards: [{ id: 'new', front: 'New', back: 'Back' }],
+      marks: {},
+    }
+
+    const next = withStudyKit(session, { studyCards: regenerated })
+
+    expect(next.studyKit.studyCards).toEqual(regenerated)
+  })
+
+  it('normalizes an invalid patch instead of trusting it', () => {
+    const session = listedSession()
+    const next = withStudyKit(session, {
+      studyCards: {
+        cards: [{ id: 'x', front: '', back: 'b' }],
+        marks: {},
+      },
+    })
+
+    expect(next.studyKit.studyCards).toBeUndefined()
+  })
+
+  it('marks the session as changed', () => {
+    const session = listedSession({ updatedAt: 1 })
+    expect(withStudyKit(session, { studyCards }).updatedAt).toBeGreaterThan(1)
+  })
+})
+
 describe('sortSessions and capSessions', () => {
   it('sorts newest-updated first, then newest-created', () => {
     const a = listedSession({ id: 'a', createdAt: 1, updatedAt: 10 })
@@ -263,6 +328,158 @@ describe('save and load round-trip', () => {
       streamStatus: 'done',
       roadmap: { title: 'Rust' },
     })
+  })
+})
+
+describe('study kit persistence', () => {
+  const studyKit = {
+    questionCards: {
+      cards: [
+        {
+          id: 'q',
+          prompt: 'Which trait owns a value?',
+          kind: 'choice' as const,
+          choices: ['Copy', 'Sized'],
+          answer: 'Sized',
+        },
+      ],
+      attempts: { q: { answer: 'Sized', correct: true } },
+    },
+    interviewQuestions: {
+      questions: [
+        { id: 'i', question: 'Why ownership?', answer: 'Memory safety.', tips: ['Be concise.'] },
+      ],
+      marks: { i: 'confident' as const },
+    },
+    studyCards: {
+      cards: [{ id: 's', front: 'Ownership', back: 'One owner.' }],
+      marks: { s: 'known' as const },
+    },
+    mindMap: { root: { id: 'root', label: 'Rust', children: [] } },
+  }
+
+  it('round-trips artifacts and progress', () => {
+    const session = listedSession({ studyKit })
+
+    saveSessions([session], session.id)
+    const loaded = loadSessions()
+
+    expect(loaded.sessions[0].studyKit).toEqual(studyKit)
+  })
+
+  it('normalizes unknown or invalid stored artifacts', () => {
+    writeRaw({
+      version: CHAT_SESSIONS_VERSION,
+      activeId: 's',
+      sessions: [
+        {
+          id: 's',
+          messages: [{ role: 'user', content: 'Learn Rust' }],
+          studyKit: {
+            studyCards: {
+              cards: [
+                { id: 'ok', front: 'Front', back: 'Back', extra: 'ignored' },
+                { id: 'ok', front: 'Duplicate', back: 'Back' },
+                { id: 'bad', front: 42, back: 'Back' },
+              ],
+              marks: { ok: 'known', missing: 'known', bad: 'not-a-mark' },
+            },
+            questionCards: 'not-an-object',
+          },
+        },
+      ],
+    })
+
+    const kit = loadSessions().sessions[0].studyKit
+
+    expect(kit.studyCards?.cards).toEqual([{ id: 'ok', front: 'Front', back: 'Back' }])
+    expect(kit.studyCards?.marks).toEqual({ ok: 'known' })
+    expect(kit.questionCards).toBeUndefined()
+  })
+})
+
+describe('legacy v1 migration', () => {
+  const legacySession = {
+    id: 'legacy',
+    title: 'Learn Rust',
+    createdAt: 1_000,
+    updatedAt: 2_000,
+    stepSize: 'detailed',
+    messages: [
+      { role: 'user', content: 'Learn Rust' },
+      { role: 'assistant', content: '{"title":"Rust"}', streamStatus: 'done' },
+    ],
+  }
+
+  it('loads every v1 session, transcript and step size with an empty study kit', () => {
+    writeLegacyRaw({
+      version: LEGACY_CHAT_SESSIONS_VERSION,
+      activeId: 'legacy',
+      sessions: [legacySession],
+    })
+
+    const loaded = loadSessions()
+
+    expect(loaded.activeId).toBe('legacy')
+    expect(loaded.sessions).toHaveLength(1)
+    expect(loaded.sessions[0]).toMatchObject({
+      id: 'legacy',
+      title: 'Learn Rust',
+      stepSize: 'detailed',
+    })
+    expect(loaded.sessions[0].messages).toHaveLength(2)
+    expect(loaded.sessions[0].studyKit).toEqual({})
+  })
+
+  it('re-saves a migrated payload under v2 and leaves v1 untouched', () => {
+    const legacy = {
+      version: LEGACY_CHAT_SESSIONS_VERSION,
+      activeId: 'legacy',
+      sessions: [legacySession],
+    }
+    writeLegacyRaw(legacy)
+
+    const loaded = loadSessions()
+    expect(localStorage.getItem(CHAT_SESSIONS_STORAGE_KEY)).toBeNull()
+
+    expect(saveSessions(loaded.sessions, loaded.activeId)).toBe(true)
+
+    const current = JSON.parse(localStorage.getItem(CHAT_SESSIONS_STORAGE_KEY) as string)
+    expect(current.version).toBe(CHAT_SESSIONS_VERSION)
+    expect(current.sessions[0].studyKit).toEqual({})
+    expect(
+      JSON.parse(localStorage.getItem(LEGACY_CHAT_SESSIONS_STORAGE_KEY) as string),
+    ).toEqual(legacy)
+  })
+
+  it('prefers a v2 payload over v1', () => {
+    writeLegacyRaw({
+      version: LEGACY_CHAT_SESSIONS_VERSION,
+      activeId: 'old',
+      sessions: [listedSession({ id: 'old' })],
+    })
+    writeRaw({
+      version: CHAT_SESSIONS_VERSION,
+      activeId: 'new',
+      sessions: [listedSession({ id: 'new' })],
+    })
+
+    expect(loadSessions().activeId).toBe('new')
+  })
+
+  it('does not fall back to v1 when the v2 version is unknown', () => {
+    writeLegacyRaw({
+      version: LEGACY_CHAT_SESSIONS_VERSION,
+      activeId: 'old',
+      sessions: [listedSession({ id: 'old' })],
+    })
+    writeRaw({
+      version: 999,
+      activeId: 'new',
+      sessions: [listedSession({ id: 'new' })],
+    })
+
+    expect(loadSessions()).toEqual({ sessions: [], activeId: null })
   })
 })
 

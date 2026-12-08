@@ -12,12 +12,20 @@
  */
 import type { RoadmapStepSize } from '../roadmap/prompt'
 import type { RoadmapChatMessage } from '../streaming/use-chat-stream'
+import { normalizeStudyKit } from '../study/parse-study'
+import type { StudyKit } from '../study/types'
 
-/** The one versioned key the session list owns. */
-export const CHAT_SESSIONS_STORAGE_KEY = 'roadmap.chat.sessions.v1'
+/** The versioned key the session list owns. */
+export const CHAT_SESSIONS_STORAGE_KEY = 'roadmap.chat.sessions.v2'
 
 /** Schema version stored alongside the sessions so old payloads can be discarded. */
-export const CHAT_SESSIONS_VERSION = 1
+export const CHAT_SESSIONS_VERSION = 2
+
+/** Read-only legacy key: v1 payloads are migrated in memory, never rewritten. */
+export const LEGACY_CHAT_SESSIONS_STORAGE_KEY = 'roadmap.chat.sessions.v1'
+
+/** The legacy schema version accepted during migration. */
+export const LEGACY_CHAT_SESSIONS_VERSION = 1
 
 /** Upper bound on listed sessions; the least-recently-updated one is pruned. */
 export const MAX_SESSIONS = 50
@@ -42,6 +50,8 @@ export interface ChatSession {
   messages: RoadmapChatMessage[]
   /** Node-count band to build the next request with. */
   stepSize: RoadmapStepSize
+  /** Study artifacts generated from this session's latest roadmap. */
+  studyKit: StudyKit
 }
 
 /** Options accepted by `createSession`, mostly to keep tests deterministic. */
@@ -52,6 +62,7 @@ export interface CreateSessionOptions {
   updatedAt?: number
   messages?: RoadmapChatMessage[]
   stepSize?: RoadmapStepSize
+  studyKit?: StudyKit
 }
 
 /**
@@ -79,6 +90,7 @@ export function createSession(options: CreateSessionOptions = {}): ChatSession {
     updatedAt: options.updatedAt ?? now,
     messages: options.messages ?? [],
     stepSize: options.stepSize ?? 'auto',
+    studyKit: normalizeStudyKit(options.studyKit),
   }
 }
 
@@ -161,6 +173,24 @@ export function withStepSize(
 }
 
 /**
+ * Merge a study-kit patch into a session.
+ *
+ * The merged value is normalized before it is stored, so a component can pass
+ * the full artifact it just edited (including attempts/marks) without the store
+ * trusting its shape. Regenerating one tool replaces only that artifact.
+ */
+export function withStudyKit(
+  session: ChatSession,
+  patch: Partial<StudyKit>,
+): ChatSession {
+  return {
+    ...session,
+    studyKit: normalizeStudyKit({ ...session.studyKit, ...patch }),
+    updatedAt: Date.now(),
+  }
+}
+
+/**
  * Rename a session. A blank name falls back to the auto-derived title (or stays
  * empty when there is no user prompt yet, so the UI can show its label).
  */
@@ -222,31 +252,36 @@ function normalizeSession(value: unknown): ChatSession | undefined {
     : []
   const title = typeof record['title'] === 'string' ? record['title'].trim() : ''
   const stepSize = isStepSize(record['stepSize']) ? record['stepSize'] : 'auto'
+  const studyKit = normalizeStudyKit(record['studyKit'])
 
-  return { id, title, createdAt, updatedAt, messages, stepSize }
+  return { id, title, createdAt, updatedAt, messages, stepSize, studyKit }
 }
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
-/**
- * Read and normalize the persisted sessions. Corrupt JSON, an unknown version,
- * missing fields or invalid entries never throw; an unusable payload yields an
- * empty list so the caller can start a fresh draft. The active id falls back to
- * the newest listed session.
- */
-export function loadSessions(): LoadedSessions {
-  const storage = getStorage()
-  if (!storage) return { sessions: [], activeId: null }
-
-  let raw: string | null
+/** Read one key; `undefined` means the read itself failed. */
+function readItem(storage: Storage, key: string): string | null | undefined {
   try {
-    raw = storage.getItem(CHAT_SESSIONS_STORAGE_KEY)
+    return storage.getItem(key)
   } catch {
-    return { sessions: [], activeId: null }
+    return undefined
   }
-  if (!raw) return { sessions: [], activeId: null }
+}
+
+/**
+ * Parse one stored payload.
+ *
+ * Returns `undefined` only when the key is absent, so the caller can tell
+ * "nothing stored" from "stored but unusable" (which yields an empty list and
+ * never falls through to another key).
+ */
+function parseStoredPayload(
+  raw: string | null,
+  version: number,
+): LoadedSessions | undefined {
+  if (!raw) return undefined
 
   let parsed: unknown
   try {
@@ -259,7 +294,7 @@ export function loadSessions(): LoadedSessions {
   }
 
   const record = parsed as Record<string, unknown>
-  if (record['version'] !== CHAT_SESSIONS_VERSION) {
+  if (record['version'] !== version) {
     return { sessions: [], activeId: null }
   }
 
@@ -276,6 +311,33 @@ export function loadSessions(): LoadedSessions {
       : (sessions[0]?.id ?? null)
 
   return { sessions, activeId }
+}
+
+/**
+ * Read and normalize the persisted sessions.
+ *
+ * The `.v2` key takes precedence. When it is absent, a legacy `.v1` payload is
+ * normalized in memory (every session gets an empty `studyKit`) so the next
+ * debounced save writes it under `.v2`; the legacy key is never modified.
+ * Corrupt JSON, an unknown version, missing fields or invalid entries never
+ * throw; an unusable payload yields an empty list so the caller can start a
+ * fresh draft. The active id falls back to the newest listed session.
+ */
+export function loadSessions(): LoadedSessions {
+  const storage = getStorage()
+  if (!storage) return { sessions: [], activeId: null }
+
+  const currentRaw = readItem(storage, CHAT_SESSIONS_STORAGE_KEY)
+  if (currentRaw === undefined) return { sessions: [], activeId: null }
+  const current = parseStoredPayload(currentRaw, CHAT_SESSIONS_VERSION)
+  if (current) return current
+
+  const legacyRaw = readItem(storage, LEGACY_CHAT_SESSIONS_STORAGE_KEY)
+  if (legacyRaw === undefined) return { sessions: [], activeId: null }
+  return parseStoredPayload(legacyRaw, LEGACY_CHAT_SESSIONS_VERSION) ?? {
+    sessions: [],
+    activeId: null,
+  }
 }
 
 /**

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { RoadmapStepSize } from '../roadmap/prompt'
 import { isStorageAvailable } from '../settings/llm-settings'
 import type { RoadmapChatMessage } from '../streaming/use-chat-stream'
+import type { StudyKit } from '../study/types'
 import {
   MAX_SESSIONS,
   capSessions,
@@ -22,6 +23,7 @@ import {
   sortSessions,
   withMessages,
   withStepSize,
+  withStudyKit,
   type ChatSession,
 } from './sessions'
 
@@ -47,6 +49,8 @@ export interface UseChatSessions {
   updateMessages: (id: string, messages: RoadmapChatMessage[]) => void
   /** Store a session's step-size choice. */
   updateStepSize: (id: string, size: RoadmapStepSize) => void
+  /** Merge generated or edited study artifacts into a session. */
+  updateStudyKit: (id: string, patch: Partial<StudyKit>) => void
   /** False when storage is blocked, absent or full. */
   storageAvailable: boolean
   /** Whether the most recent write reached storage. */
@@ -159,6 +163,15 @@ export function useChatSessions(): UseChatSessions {
     }))
   }, [])
 
+  const updateStudyKit = useCallback((id: string, patch: Partial<StudyKit>) => {
+    setState((prev) => ({
+      ...prev,
+      sessions: prev.sessions.map((session) =>
+        session.id === id ? withStudyKit(session, patch) : session,
+      ),
+    }))
+  }, [])
+
   const sessions = useMemo(
     () => sortSessions(state.sessions.filter(isListedSession)),
     [state.sessions],
@@ -182,6 +195,7 @@ export function useChatSessions(): UseChatSessions {
     remove,
     updateMessages,
     updateStepSize,
+    updateStudyKit,
     storageAvailable,
     persisted,
   }
