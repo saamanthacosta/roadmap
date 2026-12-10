@@ -153,6 +153,7 @@ function SidebarBody({
       <div className="shrink-0 p-3">
         <button
           type="button"
+          data-testid="sidebar-new-session-button"
           onClick={() => {
             onCreate()
             onNavigate()
@@ -167,6 +168,7 @@ function SidebarBody({
       {!storageAvailable && (
         <p
           role="status"
+          data-testid="sidebar-storage-warning"
           className="mx-3 mb-2 shrink-0 rounded-md bg-status-warning/10 px-2 py-1.5 text-xs text-status-warning"
         >
           {t('sidebar.persistenceWarning')}
@@ -175,11 +177,12 @@ function SidebarBody({
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
         {sessions.length === 0 ? (
-          <p className="px-2 py-6 text-center text-xs text-fg-muted">{t('sidebar.empty')}</p>
+          <p data-testid="sidebar-empty" className="px-2 py-6 text-center text-xs text-fg-muted">{t('sidebar.empty')}</p>
         ) : (
           <ul
             ref={listRef}
             aria-label={t('sidebar.sessionsLabel')}
+            data-testid="sidebar-session-list"
             onKeyDown={handleListKeyDown}
             className="space-y-1"
           >
@@ -191,11 +194,12 @@ function SidebarBody({
               const title = session.title || t('sidebar.untitled')
 
               return (
-                <li key={session.id} className="relative">
+                <li key={session.id} data-testid="sidebar-session-item" data-session-id={session.id} className="relative">
                   {renaming ? (
                     <input
                       autoFocus
                       value={draftTitle}
+                      data-testid="sidebar-rename-input"
                       aria-label={t('sidebar.renameLabel')}
                       onChange={(event) => setDraftTitle(event.target.value)}
                       onBlur={commitRename}
@@ -213,6 +217,7 @@ function SidebarBody({
                   ) : confirming ? (
                     <div
                       role="alertdialog"
+                      data-testid="sidebar-delete-confirm"
                       aria-label={t('sidebar.deleteConfirmTitle')}
                       className="rounded-lg border border-border bg-surface p-2 text-xs"
                     >
@@ -223,6 +228,7 @@ function SidebarBody({
                       <div className="mt-2 flex justify-end gap-1">
                         <button
                           type="button"
+                          data-testid="sidebar-delete-cancel-button"
                           onClick={() => setConfirmId(null)}
                           className="rounded-md px-2 py-1 font-medium text-fg-body hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         >
@@ -230,6 +236,7 @@ function SidebarBody({
                         </button>
                         <button
                           type="button"
+                          data-testid="sidebar-delete-confirm-button"
                           onClick={() => confirmDelete(session.id)}
                           className="rounded-md bg-status-danger px-2 py-1 font-medium text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-danger"
                         >
@@ -248,6 +255,7 @@ function SidebarBody({
                       <button
                         type="button"
                         data-session-select
+                        data-testid="sidebar-session-select-button"
                         aria-current={active ? 'true' : undefined}
                         title={title}
                         onClick={() => choose(session.id)}
@@ -258,6 +266,7 @@ function SidebarBody({
                       <div className="relative shrink-0 pr-1">
                         <button
                           type="button"
+                          data-testid="sidebar-session-menu-trigger"
                           aria-label={t('sidebar.sessionMenu')}
                           aria-haspopup="menu"
                           aria-expanded={menuOpen}
@@ -269,12 +278,14 @@ function SidebarBody({
                         {menuOpen && (
                           <div
                             role="menu"
+                            data-testid="sidebar-session-menu"
                             aria-label={t('sidebar.sessionMenu')}
                             className="absolute right-0 top-full z-20 mt-1 min-w-[9rem] overflow-hidden rounded-lg border border-border bg-surface-raised py-1 shadow-lg"
                           >
                             <button
                               type="button"
                               role="menuitem"
+                              data-testid="sidebar-session-rename-button"
                               onClick={() => beginRename(session)}
                               className="block w-full px-3 py-2 text-left text-sm text-fg-body hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
                             >
@@ -283,6 +294,7 @@ function SidebarBody({
                             <button
                               type="button"
                               role="menuitem"
+                              data-testid="sidebar-session-delete-button"
                               onClick={() => {
                                 setMenuId(null)
                                 setConfirmId(session.id)
@@ -323,12 +335,16 @@ export default function ChatSidebar({
 
   return (
     <>
-      <aside className="hidden w-64 shrink-0 border-r border-border bg-surface-raised md:flex md:flex-col">
+      <aside
+        data-testid="sidebar"
+        className="hidden w-64 shrink-0 border-r border-border bg-surface-raised md:flex md:flex-col"
+      >
         <SidebarBody {...bodyProps} onNavigate={() => {}} />
       </aside>
 
       <dialog
         ref={dialogRef}
+        data-testid="sidebar-drawer"
         aria-label={t('sidebar.sessionsLabel')}
         onClose={onClose}
         onClick={(event) => {

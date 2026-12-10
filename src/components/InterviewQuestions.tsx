@@ -30,7 +30,7 @@ export default function InterviewQuestions({
 
   if (questions.length === 0) {
     return (
-      <p className="px-2 py-4 text-xs text-fg-muted">
+      <p data-testid="interview-empty" className="px-2 py-4 text-xs text-fg-muted">
         {weakIds ? t('study.review.emptyArtifact') : t('study.interview.empty')}
       </p>
     )
@@ -61,6 +61,8 @@ export default function InterviewQuestions({
         return (
           <article
             key={question.id}
+            data-testid="interview-question-item"
+            data-question-id={question.id}
             className="rounded-lg border border-border bg-surface p-3"
           >
             <p className="text-xs text-fg-muted">
@@ -76,6 +78,7 @@ export default function InterviewQuestions({
             <div className="mt-2 flex flex-wrap items-center gap-1">
               <button
                 type="button"
+                data-testid="interview-reveal-button"
                 aria-expanded={open}
                 onClick={() => toggleReveal(question.id)}
                 className="rounded-md border border-border px-2 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -86,6 +89,7 @@ export default function InterviewQuestions({
               </button>
               <button
                 type="button"
+                data-testid="interview-confident-button"
                 aria-pressed={markValue === 'confident'}
                 onClick={() => mark(question.id, 'confident')}
                 className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-success ${
@@ -98,6 +102,7 @@ export default function InterviewQuestions({
               </button>
               <button
                 type="button"
+                data-testid="interview-review-button"
                 aria-pressed={markValue === 'review'}
                 onClick={() => mark(question.id, 'review')}
                 className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning ${
@@ -111,7 +116,7 @@ export default function InterviewQuestions({
             </div>
 
             {open && (
-              <div className="mt-2 space-y-2 border-t border-border pt-2">
+              <div data-testid="interview-answer" className="mt-2 space-y-2 border-t border-border pt-2">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
                     {t('study.interview.modelAnswer')}

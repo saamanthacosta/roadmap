@@ -59,6 +59,7 @@ export default function SettingsModal({
   return (
     <dialog
       ref={dialogRef}
+      data-testid="settings-dialog"
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(event) => {
@@ -75,6 +76,7 @@ export default function SettingsModal({
             </h2>
             <button
               type="button"
+              data-testid="settings-close-button"
               onClick={close}
               aria-label={t('settings.close')}
               className="shrink-0 rounded p-1 text-xl leading-none text-fg-muted hover:bg-gray-100 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-gray-800 dark:hover:text-gray-100 dark:focus-visible:outline-blue-400"

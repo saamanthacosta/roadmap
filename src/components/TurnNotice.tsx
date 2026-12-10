@@ -123,7 +123,7 @@ export default function TurnNotice({
           <summary className="cursor-pointer select-none text-xs font-medium underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-danger">
             {t('chat.errorDetailSummary')}
           </summary>
-          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-surface-raised p-2 text-xs text-fg-body">
+          <pre data-testid="turn-error-detail" className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-surface-raised p-2 text-xs text-fg-body">
             {detail}
           </pre>
         </details>
@@ -131,6 +131,7 @@ export default function TurnNotice({
       {showSettings && (
         <button
           type="button"
+          data-testid="turn-settings-button"
           onClick={onOpenSettings}
           className="mt-2 ml-6 inline-flex items-center rounded-md border border-status-danger/40 bg-surface-raised px-2.5 py-1 text-xs font-medium text-status-danger transition-colors hover:bg-status-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-danger focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
         >

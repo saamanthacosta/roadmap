@@ -144,7 +144,7 @@ export default function MindMap({ mindMap }: MindMapProps) {
   }
 
   if (ids.size === 0) {
-    return <p className="px-2 py-4 text-xs text-fg-muted">{t('study.mindMap.empty')}</p>
+    return <p data-testid="mind-map-empty" className="px-2 py-4 text-xs text-fg-muted">{t('study.mindMap.empty')}</p>
   }
 
   return (
@@ -152,6 +152,7 @@ export default function MindMap({ mindMap }: MindMapProps) {
       ref={containerRef}
       role="tree"
       aria-label={t('study.mindMap.ariaLabel')}
+      data-testid="mind-map"
       onKeyDown={handleKeyDown}
       className="min-w-0 space-y-0.5 overflow-x-hidden"
     >
@@ -175,6 +176,8 @@ export default function MindMap({ mindMap }: MindMapProps) {
             <button
               type="button"
               data-tree-node={node.id}
+              data-testid="mind-map-node"
+              data-node-id={node.id}
               data-parent={parentId}
               tabIndex={focusedId === node.id ? 0 : -1}
               onFocus={() => setFocusedId(node.id)}

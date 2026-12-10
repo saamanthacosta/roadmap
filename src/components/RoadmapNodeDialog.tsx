@@ -100,6 +100,7 @@ export default function RoadmapNodeDialog({
   return (
     <dialog
       ref={dialogRef}
+      data-testid="node-dialog"
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(event) => {
@@ -122,6 +123,7 @@ export default function RoadmapNodeDialog({
             </div>
             <button
               type="button"
+              data-testid="node-close-button"
               onClick={close}
               aria-label={t('dialog.close')}
               className="shrink-0 rounded p-1 text-xl leading-none text-fg-muted hover:bg-gray-100 hover:text-gray-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:hover:bg-gray-800 dark:hover:text-gray-100 dark:focus-visible:outline-blue-400"
@@ -139,6 +141,7 @@ export default function RoadmapNodeDialog({
             <button
               type="button"
               role="tab"
+              data-testid="node-details-tab"
               id={detailsTabId}
               aria-selected={tab === 'details'}
               aria-controls={detailsPanelId}
@@ -150,6 +153,7 @@ export default function RoadmapNodeDialog({
             <button
               type="button"
               role="tab"
+              data-testid="node-chat-tab"
               id={chatTabId}
               aria-selected={tab === 'chat'}
               aria-controls={chatPanelId}
@@ -163,6 +167,7 @@ export default function RoadmapNodeDialog({
           <div className="grid min-h-0 flex-1 grid-rows-1 md:grid-cols-2">
             <section
               role="tabpanel"
+              data-testid="node-details-panel"
               id={detailsPanelId}
               aria-labelledby={detailsTabId}
               className={`${
@@ -206,11 +211,17 @@ export default function RoadmapNodeDialog({
                     {t('dialog.prerequisites')}
                   </h3>
                   {prerequisites.length === 0 ? (
-                    <p className="mt-1 text-sm text-fg-muted">{t('dialog.noPrerequisites')}</p>
+                    <p data-testid="node-no-prerequisites" className="mt-1 text-sm text-fg-muted">{t('dialog.noPrerequisites')}</p>
                   ) : (
-                    <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-fg-body">
+                    <ul data-testid="node-prerequisite-list" className="mt-1 list-inside list-disc space-y-1 text-sm text-fg-body">
                       {prerequisites.map((prerequisite) => (
-                        <li key={prerequisite.id}>{prerequisite.title}</li>
+                        <li
+                          key={prerequisite.id}
+                          data-testid="node-prerequisite-item"
+                          data-node-id={prerequisite.id}
+                        >
+                          {prerequisite.title}
+                        </li>
                       ))}
                     </ul>
                   )}
@@ -220,6 +231,7 @@ export default function RoadmapNodeDialog({
 
             <section
               role="tabpanel"
+              data-testid="node-chat-tab-panel"
               id={chatPanelId}
               aria-labelledby={chatTabId}
               className={`${

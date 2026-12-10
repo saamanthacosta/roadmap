@@ -160,6 +160,8 @@ export default function RoadmapNodeChat({
                 <button
                   key={key}
                   type="button"
+                  data-testid="node-chat-starter-button"
+                  data-starter-key={key}
                   onClick={() => chooseStarter(prompt)}
                   className="rounded-md border border-border bg-surface-muted px-3 py-2 text-left text-sm text-fg-body transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
@@ -227,6 +229,7 @@ export default function RoadmapNodeChat({
           <textarea
             ref={composerRef}
             rows={1}
+            data-testid="node-chat-input"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleComposerKeyDown}
@@ -238,7 +241,7 @@ export default function RoadmapNodeChat({
           {streaming ? (
             <button
               type="button"
-              data-testid="node-chat-stop"
+              data-testid="node-chat-stop-button"
               onClick={stop}
               aria-label={t('nodeChat.stop')}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-fg transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
@@ -250,7 +253,7 @@ export default function RoadmapNodeChat({
           ) : (
             <button
               type="button"
-              data-testid="node-chat-send"
+              data-testid="node-chat-send-button"
               onClick={handleSend}
               disabled={!canSend}
               aria-label={t('nodeChat.send')}
@@ -263,10 +266,11 @@ export default function RoadmapNodeChat({
           )}
         </div>
         {!isConfigured && (
-          <p className="mt-2 text-sm text-status-warning">
+          <p data-testid="node-chat-unconfigured" className="mt-2 text-sm text-status-warning">
             {t('composer.unconfiguredPrefix', { provider: providerLabel })}{' '}
             <button
               type="button"
+              data-testid="node-chat-settings-button"
               onClick={onOpenSettings}
               className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
             >

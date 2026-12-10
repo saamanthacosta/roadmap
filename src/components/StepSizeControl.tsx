@@ -37,6 +37,7 @@ export default function StepSizeControl({ value, onChange, disabled }: StepSizeC
     <div
       role="group"
       aria-label={t('composer.stepSizeAria', { min: current.min, max: current.max })}
+      data-testid="composer-step-size"
       className="flex flex-wrap items-center gap-x-2 gap-y-1"
     >
       <span className="text-xs font-medium text-fg-muted">{t('composer.stepSize')}</span>
@@ -48,6 +49,8 @@ export default function StepSizeControl({ value, onChange, disabled }: StepSizeC
             <button
               key={size}
               type="button"
+              data-testid="composer-step-size-option"
+              data-size={size}
               aria-pressed={selected}
               disabled={disabled}
               onClick={() => onChange(size)}

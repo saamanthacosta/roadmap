@@ -277,6 +277,7 @@ export default function AppHeader({
         <div className="flex min-w-0 items-center gap-1">
           <button
             type="button"
+            data-testid="header-sidebar-toggle-button"
             onClick={onToggleSidebar}
             aria-label={t('sidebar.open')}
             title={t('sidebar.open')}
@@ -295,7 +296,10 @@ export default function AppHeader({
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <h1 className="min-w-0 truncate text-lg font-bold text-gray-900 sm:text-2xl dark:text-gray-100">
+          <h1
+            data-testid="header-app-title"
+            className="min-w-0 truncate text-lg font-bold text-gray-900 sm:text-2xl dark:text-gray-100"
+          >
             {resolvedTitle}
           </h1>
         </div>
@@ -304,6 +308,7 @@ export default function AppHeader({
             <button
               ref={languageTriggerRef}
               type="button"
+              data-testid="header-language-trigger"
               onClick={() => toggleMenu('language')}
               onKeyDown={(event) => handleTriggerKeyDown(event, 'language')}
               aria-haspopup="listbox"
@@ -334,6 +339,7 @@ export default function AppHeader({
               <ul
                 ref={languageMenuRef}
                 id={languageMenuId}
+                data-testid="header-language-menu"
                 role="listbox"
                 aria-label={t('header.languageMenu')}
                 className={menuClass}
@@ -343,6 +349,8 @@ export default function AppHeader({
                   return (
                     <li
                       key={option}
+                      data-testid="header-language-option"
+                      data-locale={option}
                       ref={(element) => {
                         languageItemRefs.current[index] = element
                       }}
@@ -376,6 +384,7 @@ export default function AppHeader({
             <button
               ref={themeTriggerRef}
               type="button"
+              data-testid="header-theme-trigger"
               onClick={() => toggleMenu('theme')}
               onKeyDown={(event) => handleTriggerKeyDown(event, 'theme')}
               aria-haspopup="listbox"
@@ -392,6 +401,7 @@ export default function AppHeader({
               <ul
                 ref={themeMenuRef}
                 id={themeMenuId}
+                data-testid="header-theme-menu"
                 role="listbox"
                 aria-label={t('header.themeMenu')}
                 className={menuClass}
@@ -401,6 +411,8 @@ export default function AppHeader({
                   return (
                     <li
                       key={option}
+                      data-testid="header-theme-option"
+                      data-theme={option}
                       ref={(element) => {
                         themeItemRefs.current[index] = element
                       }}
@@ -433,6 +445,7 @@ export default function AppHeader({
 
           <button
             type="button"
+            data-testid="header-study-tools-toggle-button"
             onClick={onToggleStudyTools}
             aria-label={t('study.open')}
             title={t('study.open')}
@@ -456,6 +469,7 @@ export default function AppHeader({
 
           <button
             type="button"
+            data-testid="header-settings-button"
             onClick={onOpenSettings}
             aria-label={t('header.openSettings')}
             title={t('header.settingsTooltip')}

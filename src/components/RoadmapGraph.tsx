@@ -305,7 +305,7 @@ export default function RoadmapGraph({
             <div className="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
-                data-testid="export-jpeg"
+                data-testid="roadmap-export-jpeg-button"
                 onClick={() => void runExport('jpeg')}
                 disabled={exportBusy}
                 className="rounded-md border border-border bg-surface-raised px-2.5 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
@@ -314,7 +314,7 @@ export default function RoadmapGraph({
               </button>
               <button
                 type="button"
-                data-testid="export-pdf"
+                data-testid="roadmap-export-pdf-button"
                 onClick={() => void runExport('pdf')}
                 disabled={exportBusy}
                 className="rounded-md border border-border bg-surface-raised px-2.5 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
@@ -325,6 +325,7 @@ export default function RoadmapGraph({
             <p
               role="status"
               aria-live="polite"
+              data-testid="roadmap-export-status"
               className={
                 exportStatus
                   ? 'text-right text-xs text-status-success'
@@ -334,7 +335,7 @@ export default function RoadmapGraph({
               {exportStatus}
             </p>
             {exportState === 'error' && (
-              <p role="alert" className="text-right text-xs text-status-danger">
+              <p role="alert" data-testid="roadmap-export-error" className="text-right text-xs text-status-danger">
                 {t('roadmap.exportFailed')}
               </p>
             )}
@@ -404,6 +405,7 @@ export default function RoadmapGraph({
                     <g
                       key={`${route.from}->${route.to}`}
                       data-testid="roadmap-edge-group"
+                      data-edge-id={`${route.from}->${route.to}`}
                       onPointerEnter={(event) => {
                         // Touch generates enter/leave around every tap; the click
                         // toggle owns that interaction instead.
@@ -435,6 +437,7 @@ export default function RoadmapGraph({
                       <path
                         aria-hidden="true"
                         data-testid="roadmap-edge"
+                        data-edge-id={`${route.from}->${route.to}`}
                         data-edge-from={route.from}
                         data-edge-to={route.to}
                         data-multi-level={route.multiLevel ? 'true' : undefined}

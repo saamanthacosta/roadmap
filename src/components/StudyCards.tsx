@@ -49,7 +49,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
 
   if (visibleCards.length === 0) {
     return (
-      <p className="px-2 py-4 text-xs text-fg-muted">
+      <p data-testid="study-card-empty" className="px-2 py-4 text-xs text-fg-muted">
         {weakIds ? t('study.review.emptyArtifact') : t('study.cards.empty')}
       </p>
     )
@@ -82,7 +82,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
   }
 
   return (
-    <div className="space-y-3">
+    <div data-testid="study-card" className="space-y-3">
       <div className="flex items-center justify-between gap-2 text-xs text-fg-muted">
         <span>
           {t('study.cards.progress', {
@@ -92,6 +92,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
         </span>
         <button
           type="button"
+          data-testid="study-card-shuffle-button"
           onClick={shuffle}
           disabled={single}
           className="rounded-md border border-border px-2 py-1 font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
@@ -102,6 +103,8 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
 
       <button
         type="button"
+        data-testid="study-card-flip-button"
+        data-card-id={card.id}
         onClick={() => setFlipped((current) => !current)}
         aria-label={t('study.cards.flip')}
         className="flex min-h-[9rem] w-full flex-col items-start gap-2 rounded-xl border border-border bg-surface p-4 text-left shadow-sm transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -118,6 +121,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
         <div className="flex gap-1">
           <button
             type="button"
+            data-testid="study-card-prev-button"
             onClick={() => go(-1)}
             disabled={single}
             className="rounded-md border border-border px-2 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
@@ -126,6 +130,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
           </button>
           <button
             type="button"
+            data-testid="study-card-next-button"
             onClick={() => go(1)}
             disabled={single}
             className="rounded-md border border-border px-2 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
@@ -140,6 +145,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
         })}>
           <button
             type="button"
+            data-testid="study-card-known-button"
             aria-pressed={mark === 'known'}
             onClick={() => markCard('known')}
             className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-success ${
@@ -152,6 +158,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
           </button>
           <button
             type="button"
+            data-testid="study-card-review-button"
             aria-pressed={mark === 'review'}
             onClick={() => markCard('review')}
             className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning ${

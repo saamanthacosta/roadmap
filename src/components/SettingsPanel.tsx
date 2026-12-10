@@ -240,10 +240,10 @@ export default function SettingsPanel({
       : null
 
   return (
-    <div className="space-y-3">
+    <div data-testid="settings-panel" className="space-y-3">
       {persistenceFailing && (
         <p
-          data-testid="storage-notice"
+          data-testid="settings-storage-notice"
           role="status"
           className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
         >
@@ -253,7 +253,7 @@ export default function SettingsPanel({
 
       {externalUpdate && (
         <div
-          data-testid="external-update-notice"
+          data-testid="settings-external-update-notice"
           role="status"
           className="rounded border border-blue-300 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-200"
         >
@@ -262,6 +262,7 @@ export default function SettingsPanel({
           </p>
           <button
             type="button"
+            data-testid="settings-dismiss-update-button"
             onClick={onDismissExternalUpdate}
             className="mt-1 font-medium underline"
           >
@@ -273,6 +274,7 @@ export default function SettingsPanel({
       <label className="block">
         <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.provider')}</span>
         <select
+          data-testid="settings-provider-select"
           value={draft.providerId}
           onChange={(e) => handleProviderChange(e.target.value)}
           className={inputClass}
@@ -292,13 +294,14 @@ export default function SettingsPanel({
         {hasSavedKey ? (
           <div className="flex flex-wrap items-center gap-2">
             <code
-              data-testid="masked-key"
+              data-testid="settings-masked-key"
               className="min-w-0 break-all rounded bg-gray-100 px-2 py-1 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-200"
             >
               {maskKey(settings.apiKey)}
             </code>
             <button
               type="button"
+              data-testid="settings-clear-key-button"
               onClick={handleClearKey}
               className="shrink-0 whitespace-nowrap text-sm font-medium text-red-600 underline dark:text-red-400"
             >
@@ -308,6 +311,7 @@ export default function SettingsPanel({
         ) : (
           <input
             type="password"
+            data-testid="settings-api-key-input"
             value={draft.apiKey}
             onChange={(e) => {
               resetTest()
@@ -328,6 +332,7 @@ export default function SettingsPanel({
         <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.model')}</span>
         <input
           type="text"
+          data-testid="settings-model-input"
           value={draft.model}
           onChange={(e) => {
             resetTest()
@@ -341,6 +346,7 @@ export default function SettingsPanel({
         <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.baseUrl')}</span>
         <input
           type="text"
+          data-testid="settings-base-url-input"
           value={draft.baseUrl}
           onChange={(e) => {
             resetTest()
@@ -362,7 +368,10 @@ export default function SettingsPanel({
 
       <div className="mt-1 flex flex-wrap items-center justify-end gap-3">
         {showDirtyCue && (
-          <span className="flex items-center gap-1.5 text-xs font-medium text-fg-muted motion-safe:animate-fade-in">
+          <span
+            data-testid="settings-unsaved-indicator"
+            className="flex items-center gap-1.5 text-xs font-medium text-fg-muted motion-safe:animate-fade-in"
+          >
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
             {t('settings.unsaved')}
           </span>
@@ -372,13 +381,14 @@ export default function SettingsPanel({
           onClick={() => void handleTest()}
           disabled={testState === 'testing'}
           aria-busy={testState === 'testing'}
-          data-testid="test-config-button"
+          data-testid="settings-test-button"
           className="rounded border border-border bg-surface-raised px-4 py-2 text-sm font-medium text-fg-body transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
         >
           {testState === 'testing' ? t('settings.testing') : t('settings.test')}
         </button>
         <button
           type="button"
+          data-testid="settings-save-button"
           onClick={handleSave}
           disabled={!canSave || saveState === 'saved'}
           onAnimationEnd={() => setShaking(false)}
@@ -399,7 +409,7 @@ export default function SettingsPanel({
         <p
           role="status"
           aria-live="polite"
-          data-testid="test-config-pending"
+          data-testid="settings-test-pending"
           className="rounded-md border border-border bg-surface-muted p-3 text-sm text-fg-body"
         >
           {t('settings.testing')}
@@ -410,7 +420,7 @@ export default function SettingsPanel({
         <p
           role="status"
           aria-live="polite"
-          data-testid="test-config-success"
+          data-testid="settings-test-success"
           className="rounded-md border border-status-success/40 bg-status-success/10 p-3 text-sm text-status-success"
         >
           <span aria-hidden="true">✓ </span>
@@ -424,7 +434,7 @@ export default function SettingsPanel({
       {testState === 'failure' && testResult && !testResult.ok && failureHint && (
         <div
           role="alert"
-          data-testid="test-config-failure"
+          data-testid="settings-test-failure"
           className="rounded-md border border-status-danger/40 bg-status-danger/10 p-3 text-sm text-status-danger"
         >
           <p className="flex items-start gap-2 font-medium">
@@ -452,7 +462,7 @@ export default function SettingsPanel({
         </div>
       )}
 
-      <p role="status" aria-live="polite" className="sr-only">
+      <p role="status" aria-live="polite" data-testid="settings-save-status" className="sr-only">
         {saveState === 'saved'
           ? t('settings.saved')
           : saveState === 'error'

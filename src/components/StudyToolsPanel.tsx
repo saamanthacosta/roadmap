@@ -212,7 +212,7 @@ export default function StudyToolsPanel({
   }
 
   const renderError = (tool: StudyArtifactId) => (
-    <div role="alert" className="rounded-md border border-status-danger/40 bg-status-danger/10 p-2 text-xs">
+    <div role="alert" data-testid="study-error" data-tool={tool} className="rounded-md border border-status-danger/40 bg-status-danger/10 p-2 text-xs">
       <p className="font-semibold text-status-danger">
         {t('study.error', { tool: t(ARTIFACT_LABELS[tool]) })}
       </p>
@@ -221,6 +221,8 @@ export default function StudyToolsPanel({
       )}
       <button
         type="button"
+        data-testid="study-retry-button"
+        data-tool={tool}
         onClick={() => void runGeneration(tool)}
         disabled={!roadmap || !isConfigured || busy !== null}
         className="mt-2 rounded-md border border-border bg-surface-raised px-2 py-1 font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
@@ -277,7 +279,7 @@ export default function StudyToolsPanel({
   const renderArtifact = (tool: StudyArtifactId) => {
     if (busy === tool) {
       return (
-        <p role="status" className="text-xs text-fg-muted">
+        <p role="status" data-testid="study-busy" className="text-xs text-fg-muted">
           {t('study.generating')}
         </p>
       )
@@ -340,6 +342,7 @@ export default function StudyToolsPanel({
           {showClose && (
             <button
               type="button"
+              data-testid="study-close-button"
               onClick={onClose}
               aria-label={t('study.close')}
               title={t('study.close')}
@@ -363,15 +366,16 @@ export default function StudyToolsPanel({
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">
           {!roadmap && (
-            <p role="status" className="rounded-md bg-status-warning/10 px-2 py-1.5 text-xs text-status-warning">
+            <p data-testid="study-empty-roadmap" role="status" className="rounded-md bg-status-warning/10 px-2 py-1.5 text-xs text-status-warning">
               {t('study.noRoadmap')}
             </p>
           )}
           {roadmap && !isConfigured && (
-            <p role="status" className="rounded-md bg-status-warning/10 px-2 py-1.5 text-xs text-status-warning">
+            <p data-testid="study-not-configured" role="status" className="rounded-md bg-status-warning/10 px-2 py-1.5 text-xs text-status-warning">
               {t('study.notConfigured')}{' '}
               <button
                 type="button"
+                data-testid="study-settings-button"
                 onClick={onOpenSettings}
                 className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
               >
@@ -380,7 +384,7 @@ export default function StudyToolsPanel({
             </p>
           )}
           {!storageAvailable && (
-            <p role="status" className="rounded-md bg-status-warning/10 px-2 py-1.5 text-xs text-status-warning">
+            <p data-testid="study-storage-warning" role="status" className="rounded-md bg-status-warning/10 px-2 py-1.5 text-xs text-status-warning">
               {t('study.storageWarning')}
             </p>
           )}
@@ -396,7 +400,7 @@ export default function StudyToolsPanel({
             }}
           />
 
-          <ul aria-label={t('study.title')} className="space-y-1">
+          <ul aria-label={t('study.title')} data-testid="study-tool-list" className="space-y-1">
             {STUDY_TOOL_IDS.map((tool) => {
               const isPdf = tool === 'resume-pdf'
               const artifact = !isPdf && hasArtifact(session.studyKit, tool)
@@ -409,7 +413,8 @@ export default function StudyToolsPanel({
                 <li key={tool}>
                   <button
                     type="button"
-                    data-testid={`study-tool-${tool}`}
+                    data-testid="study-tool-button"
+                    data-tool={tool}
                     aria-pressed={view === tool}
                     disabled={disabled}
                     onClick={() => selectTool(tool)}
@@ -438,12 +443,12 @@ export default function StudyToolsPanel({
           </ul>
 
           {pdfName && (
-            <p role="status" className="text-xs text-status-success">
+            <p role="status" data-testid="study-pdf-success" className="text-xs text-status-success">
               {t('study.pdf.success', { filename: pdfName })}
             </p>
           )}
           {pdfState === 'error' && (
-            <p role="alert" className="text-xs text-status-danger">
+            <p role="alert" data-testid="study-pdf-error" className="text-xs text-status-danger">
               {t('study.pdf.failed')}
             </p>
           )}
@@ -451,6 +456,7 @@ export default function StudyToolsPanel({
           {view === 'review' && (
             <section
               aria-label={t('study.review.title')}
+              data-testid="study-review"
               className="space-y-2 border-t border-border pt-3"
             >
               <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
@@ -458,7 +464,7 @@ export default function StudyToolsPanel({
               </h3>
 
               {weakCount === 0 ? (
-                <p role="status" className="text-xs text-fg-muted">
+                <p role="status" data-testid="study-review-empty" className="text-xs text-fg-muted">
                   {t('study.review.nothingDue')}
                 </p>
               ) : (
@@ -467,6 +473,8 @@ export default function StudyToolsPanel({
                     ids.length === 0 ? null : (
                       <div
                         key={tool}
+                        data-testid="study-review-item"
+                        data-artifact={tool}
                         className="rounded-md border border-border bg-surface p-2 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -484,6 +492,8 @@ export default function StudyToolsPanel({
                         </ul>
                         <button
                           type="button"
+                          data-testid="study-review-practice-button"
+                          data-artifact={tool}
                           onClick={() => practiceWeak(tool, ids)}
                           className="mt-2 rounded-md border border-border bg-surface-raised px-2 py-1 font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         >
@@ -498,7 +508,11 @@ export default function StudyToolsPanel({
           )}
 
           {artifactView && (
-            <section className="space-y-2 border-t border-border pt-3">
+            <section
+              data-testid="study-artifact-panel"
+              data-tool={artifactView}
+              className="space-y-2 border-t border-border pt-3"
+            >
               <div className="flex items-start justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
                   {t(ARTIFACT_LABELS[artifactView])}
@@ -506,6 +520,7 @@ export default function StudyToolsPanel({
                 {hasArtifact(session.studyKit, artifactView) && (
                   <button
                     type="button"
+                    data-testid="study-regenerate-button"
                     onClick={() => setConfirming(artifactView)}
                     disabled={busy !== null}
                     className="rounded-md border border-border px-2 py-1 text-[11px] font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
@@ -518,6 +533,7 @@ export default function StudyToolsPanel({
               {confirming === artifactView && (
                 <div
                   role="alertdialog"
+                  data-testid="study-regenerate-confirm-dialog"
                   aria-label={t('study.regenerateConfirm', {
                     tool: t(ARTIFACT_LABELS[artifactView]),
                   })}
@@ -532,6 +548,7 @@ export default function StudyToolsPanel({
                   <div className="mt-2 flex justify-end gap-1">
                     <button
                       type="button"
+                      data-testid="study-regenerate-cancel-button"
                       onClick={() => setConfirming(null)}
                       className="rounded-md px-2 py-1 font-medium text-fg-body hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
@@ -539,6 +556,7 @@ export default function StudyToolsPanel({
                     </button>
                     <button
                       type="button"
+                      data-testid="study-regenerate-confirm-button"
                       onClick={() => void runGeneration(artifactView)}
                       className="rounded-md bg-accent px-2 py-1 font-medium text-surface hover:bg-accent/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
@@ -550,7 +568,7 @@ export default function StudyToolsPanel({
 
               {confirming !== artifactView &&
                 (renderArtifact(artifactView) ?? (
-                  <p className="text-xs text-fg-muted">{t('study.noArtifact')}</p>
+                  <p data-testid="study-no-artifact" className="text-xs text-fg-muted">{t('study.noArtifact')}</p>
                 ))}
             </section>
           )}
@@ -561,12 +579,16 @@ export default function StudyToolsPanel({
 
   return (
     <>
-      <aside className="hidden w-80 shrink-0 flex-col border-l border-border bg-surface-raised lg:flex">
+      <aside
+        data-testid="study-rail"
+        className="hidden w-80 shrink-0 flex-col border-l border-border bg-surface-raised lg:flex"
+      >
         {renderBody(false)}
       </aside>
 
       <dialog
         ref={dialogRef}
+        data-testid="study-drawer"
         aria-label={t('study.title')}
         onClose={onClose}
         onClick={(event) => {

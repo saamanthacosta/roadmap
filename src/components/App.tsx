@@ -58,7 +58,7 @@ function nearestPriorUserContent(
 function RawReply({ content, reason }: { content: string; reason?: string }) {
   const { t } = useI18n()
   return (
-    <details className="text-xs text-fg-muted">
+    <details data-testid="chat-raw-reply" className="text-xs text-fg-muted">
       <summary className="cursor-pointer select-none font-medium">
         {t('chat.viewRawReply')}
       </summary>
@@ -200,13 +200,13 @@ export default function App() {
         <main
           ref={transcriptRef}
           onScroll={handleScroll}
-          data-testid="transcript"
+          data-testid="chat-transcript"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
           <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
           {messages.length === 0 ? (
             <div
-              data-testid="empty-state"
+              data-testid="chat-empty"
               className="flex flex-col items-center gap-4 py-16 text-center"
             >
               <div>
@@ -220,7 +220,8 @@ export default function App() {
                     <button
                       key={key}
                       type="button"
-                      data-testid="example-prompt"
+                      data-testid="chat-example-button"
+                      data-example-key={key}
                       onClick={() => setMessage(prompt)}
                       className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 transition hover:border-blue-400 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-blue-500 dark:hover:text-blue-300 dark:focus-visible:outline-blue-400"
                     >
@@ -345,6 +346,7 @@ export default function App() {
               ref={composerRef}
               rows={1}
               value={message}
+              data-testid="composer-input"
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={handleComposerKeyDown}
               aria-label={t('composer.ariaLabel')}
@@ -354,7 +356,7 @@ export default function App() {
             {streaming ? (
               <button
                 type="button"
-                data-testid="stop-button"
+                data-testid="composer-stop-button"
                 onClick={stop}
                 aria-label={t('composer.stop')}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-fg transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
@@ -371,7 +373,7 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                data-testid="send-button"
+                data-testid="composer-send-button"
                 onClick={handleSend}
                 disabled={!canSend}
                 aria-label={t('composer.send')}
@@ -389,10 +391,11 @@ export default function App() {
             )}
           </div>
           {!isConfigured && (
-            <p className="mt-2 text-sm text-status-warning">
+            <p data-testid="composer-unconfigured" className="mt-2 text-sm text-status-warning">
               {t('composer.unconfiguredPrefix', { provider: providerLabel })}{' '}
               <button
                 type="button"
+                data-testid="composer-settings-button"
                 onClick={() => setSettingsOpen(true)}
                 className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
               >
