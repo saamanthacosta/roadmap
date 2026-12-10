@@ -429,6 +429,94 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 
 ---
 
+## Test selectors
+
+Browser and component tests target stable `data-testid` values instead of translated copy, localized `aria-label` text or Tailwind classes. The app ships in EN-US and PT-BR and many controls are icon-only, so text and CSS selectors are unstable; every interactive or state-bearing element therefore carries an id.
+
+### Convention
+
+`<context>-<element>[-<role>]` — 2–4 lowercase kebab-case segments.
+
+- **context** is the owning surface: `header`, `sidebar`, `chat`, `composer`, `settings`, `roadmap`, `node`, `study`, `question`, `study-card`, `interview`, `mind-map`, `cheat-sheet`, `turn`, `stream`.
+- **element** narrows it: `api-key`, `session-menu`, `regenerate-confirm`, `export-pdf`.
+- **role** (optional) names the control or state: `button`, `input`, `select`, `trigger`, `menu`, `option`, `dialog`, `panel`, `list`, `item`, `row`, `status`, `error`, `warning`, `empty`, `busy`.
+- Container roots may be a single context segment (`sidebar`, `study-rail`).
+- Examples: `header-settings-button`, `settings-api-key-input`, `sidebar-session-menu-trigger`, `roadmap-export-pdf-button`, `study-regenerate-confirm-button`.
+
+### Role first, test id second
+
+Prefer accessible roles and names — `getByRole('button', { name: … })` — when a control has stable, locale-independent text. Use `data-testid` when:
+
+- the visible text is translated (changes with EN-US ↔ PT-BR),
+- the control is icon-only and its name comes from a localized `aria-label`,
+- the element is a state container (empty/busy/error/success) with no accessible name,
+- several visually identical items must be told apart by record id (lists, cards, edges).
+
+Never build a selector from translated copy, a Tailwind class or an array index. Switching locale only changes `data-locale`; no test id changes.
+
+### Container scoping
+
+`ChatSidebar` and `StudyToolsPanel` render the desktop rail and the mobile drawer from the same body, so child ids intentionally repeat. Each variant has a root id:
+
+| Root | Renderer |
+|---|---|
+| `sidebar` / `sidebar-drawer` | `ChatSidebar` aside / `<dialog>` |
+| `study-rail` / `study-drawer` | `StudyToolsPanel` aside / `<dialog>` |
+
+Scope every query to the visible root (`within(screen.getByTestId('sidebar'))`). Inside one root there are no accidental duplicate ids.
+
+### Dynamic record attributes
+
+Repeated items share one item-level `data-testid` and are distinguished by a stable `data-*` record id — never a translated label or array index:
+
+| Attribute | Element(s) |
+|---|---|
+| `data-session-id` | `sidebar-session-item` |
+| `data-role` | `chat-message`, `node-chat-message` |
+| `data-example-key` | `chat-example-button` |
+| `data-locale` | `header-language-option` |
+| `data-theme` | `header-theme-option` |
+| `data-size` | `composer-step-size-option` |
+| `data-node-id` | `roadmap-node`, `mind-map-node`, `node-prerequisite-item` |
+| `data-edge-id`, `data-edge-from`, `data-edge-to` | `roadmap-edge-group`, `roadmap-edge` |
+| `data-question-id` | `question-card`, `interview-question-item` |
+| `data-choice-index` | `question-choice` |
+| `data-card-id` | `study-card-flip-button` |
+| `data-tool` | `study-tool-button`, `study-error`, `study-retry-button`, `study-artifact-panel` |
+| `data-artifact` | `study-progress-row`, `study-review-item`, `study-review-practice-button` |
+| `data-starter-key` | `node-chat-starter-button` |
+| `data-phase` | `stream-status` |
+
+No id or record id contains user text, prompts, answers, API keys, masked key material, translated copy or an index. "Content-free" ids are paired with data attributes so tests never depend on the label.
+
+### Selector inventory
+
+| Component | Test ids |
+|---|---|
+| `App` (chat) | `chat-transcript`, `chat-message` + `data-role`, `chat-raw-reply`, `chat-empty`, `chat-example-button` + `data-example-key` |
+| `App` (composer) | `composer-input`, `composer-send-button`, `composer-stop-button`, `composer-unconfigured`, `composer-settings-button` |
+| `AppHeader` | `header-app-title`, `header-sidebar-toggle-button`, `header-language-trigger`, `header-language-menu`, `header-language-option` + `data-locale`, `header-theme-trigger`, `header-theme-menu`, `header-theme-option` + `data-theme`, `header-study-tools-toggle-button`, `header-settings-button` |
+| `ChatSidebar` | `sidebar` / `sidebar-drawer`, `sidebar-new-session-button`, `sidebar-storage-warning`, `sidebar-empty`, `sidebar-session-list`, `sidebar-session-item` + `data-session-id`, `sidebar-session-select-button`, `sidebar-session-menu-trigger`, `sidebar-session-menu`, `sidebar-session-rename-button`, `sidebar-session-delete-button`, `sidebar-rename-input`, `sidebar-delete-confirm`, `sidebar-delete-cancel-button`, `sidebar-delete-confirm-button` |
+| `SettingsModal` | `settings-dialog`, `settings-close-button` |
+| `SettingsPanel` | `settings-panel`, `settings-storage-notice`, `settings-external-update-notice`, `settings-dismiss-update-button`, `settings-provider-select`, `settings-api-key-input`, `settings-masked-key`, `settings-clear-key-button`, `settings-model-input`, `settings-base-url-input`, `settings-test-button`, `settings-save-button`, `settings-test-pending`, `settings-test-success`, `settings-test-failure`, `settings-unsaved-indicator`, `settings-save-status` |
+| `RoadmapGraph` | `roadmap-graph`, `roadmap-node` + `data-node-id`, `roadmap-edge-group` / `roadmap-edge` + `data-edge-id` / `data-edge-from` / `data-edge-to`, `roadmap-edge-hit`, `roadmap-edge-tooltip`, `roadmap-export-jpeg-button`, `roadmap-export-pdf-button`, `roadmap-export-status`, `roadmap-export-error` |
+| `RoadmapNodeDialog` | `node-dialog`, `node-close-button`, `node-details-tab`, `node-chat-tab`, `node-details-panel`, `node-chat-tab-panel`, `node-prerequisite-list`, `node-prerequisite-item` + `data-node-id`, `node-no-prerequisites` |
+| `RoadmapNodeChat` | `node-chat`, `node-chat-transcript`, `node-chat-empty`, `node-chat-message` + `data-role`, `node-chat-starter-button` + `data-starter-key`, `node-chat-input`, `node-chat-unconfigured`, `node-chat-settings-button`, `node-chat-stop-button`, `node-chat-send-button` |
+| `StudyToolsPanel` | `study-rail` / `study-drawer`, `study-close-button`, `study-empty-roadmap`, `study-not-configured`, `study-settings-button`, `study-storage-warning`, `study-tool-list`, `study-tool-button` + `data-tool`, `study-busy`, `study-error` + `data-tool`, `study-retry-button` + `data-tool`, `study-pdf-success`, `study-pdf-error`, `study-review`, `study-review-empty`, `study-review-item` + `data-artifact`, `study-review-practice-button` + `data-artifact`, `study-artifact-panel` + `data-tool`, `study-regenerate-button`, `study-regenerate-confirm-dialog`, `study-regenerate-confirm-button`, `study-regenerate-cancel-button`, `study-no-artifact` |
+| `StudyProgressCard` | `study-progress`, `study-progress-row` + `data-artifact`, `study-progress-review-button`, `study-progress-nothing-due` |
+| `QuestionCards` | `question-empty`, `question-card` + `data-question-id`, `question-prompt`, `question-choice` + `data-choice-index`, `question-answer-input`, `question-empty-answer-error`, `question-check-button`, `question-reveal-button`, `question-reset-button`, `question-attempt-status`, `question-correct-answer`, `question-feedback-button`, `question-feedback`, `question-feedback-error`, `question-feedback-hint`, `question-settings-button`, `question-prev-button`, `question-next-button` |
+| `StudyCards` | `study-card`, `study-card-empty`, `study-card-shuffle-button`, `study-card-flip-button` + `data-card-id`, `study-card-prev-button`, `study-card-next-button`, `study-card-known-button`, `study-card-review-button` |
+| `InterviewQuestions` | `interview-empty`, `interview-question-item` + `data-question-id`, `interview-reveal-button`, `interview-confident-button`, `interview-review-button`, `interview-answer` |
+| `MindMap` | `mind-map-empty`, `mind-map`, `mind-map-node` + `data-node-id` (`data-tree-node` still drives keyboard traversal) |
+| `CheatSheet` | `cheat-sheet-empty`, `cheat-sheet`, `cheat-sheet-section` (repeated per section; use `nth`) |
+| `StepSizeControl` | `composer-step-size`, `composer-step-size-option` + `data-size` |
+| `TurnNotice` | `turn-warning`, `turn-off-topic`, `turn-error`, `turn-settings-button`, `turn-error-detail` |
+| `StreamingStatus` | `stream-status` + `data-phase` |
+
+The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventory is the contract it builds on. Update this table when a control is added or renamed.
+
+---
+
 ## Project structure
 
 ```
