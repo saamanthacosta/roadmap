@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MAX_CHEAT_SHEET_SECTIONS,
   MAX_INTERVIEW_QUESTIONS,
   MAX_MIND_MAP_DEPTH,
   MAX_MIND_MAP_LABEL,
@@ -210,6 +211,63 @@ describe('parseStudyArtifact — mind map', () => {
   })
 })
 
+describe('parseStudyArtifact — cheat sheet', () => {
+  const valid = {
+    sections: [
+      { title: 'Borrowing', points: ['Only one mutable borrow at a time.'] },
+      { title: 'Ownership', points: ['A value has exactly one owner.'] },
+    ],
+  }
+
+  it('accepts a bare array or a wrapped collection', () => {
+    expect(parseStudyArtifact('cheat-sheet', json(valid)).ok).toBe(true)
+    expect(parseStudyArtifact('cheat-sheet', json(valid.sections)).ok).toBe(true)
+  })
+
+  it('rejects an empty section list', () => {
+    expect(parseStudyArtifact('cheat-sheet', json({ sections: [] }))).toMatchObject({
+      ok: false,
+      reason: 'schema',
+    })
+  })
+
+  it('rejects a blank title', () => {
+    const result = parseStudyArtifact(
+      'cheat-sheet',
+      json({ sections: [{ title: '  ', points: ['a point'] }] }),
+    )
+    expect(result).toMatchObject({ ok: false, reason: 'schema' })
+  })
+
+  it('rejects a section with no bullet points', () => {
+    const result = parseStudyArtifact(
+      'cheat-sheet',
+      json({ sections: [{ title: 'Borrowing', points: [] }] }),
+    )
+    expect(result).toMatchObject({ ok: false, reason: 'schema' })
+    if (!result.ok) expect(result.errors?.join(' ')).toContain('at least one point')
+  })
+
+  it('rejects a non-string bullet point', () => {
+    const result = parseStudyArtifact(
+      'cheat-sheet',
+      json({ sections: [{ title: 'Borrowing', points: ['ok', 42] }] }),
+    )
+    expect(result).toMatchObject({ ok: false, reason: 'schema' })
+  })
+
+  it('rejects more sections than the cap', () => {
+    const sections = Array.from({ length: MAX_CHEAT_SHEET_SECTIONS + 1 }, (_, index) => ({
+      title: `Section ${index}`,
+      points: ['a point'],
+    }))
+    expect(parseStudyArtifact('cheat-sheet', json({ sections }))).toMatchObject({
+      ok: false,
+      reason: 'schema',
+    })
+  })
+})
+
 describe('studyKitPatchFromArtifact', () => {
   it('creates an empty progress map for each artifact', () => {
     expect(
@@ -246,6 +304,13 @@ describe('studyKitPatchFromArtifact', () => {
         mindMap: { root: { id: 'r', label: 'R', children: [] } },
       }),
     ).toEqual({ mindMap: { root: { id: 'r', label: 'R', children: [] } } })
+
+    expect(
+      studyKitPatchFromArtifact({
+        kind: 'cheat-sheet',
+        cheatSheet: { sections: [{ title: 'T', points: ['p'] }] },
+      }),
+    ).toEqual({ cheatSheet: { sections: [{ title: 'T', points: ['p'] }] } })
   })
 })
 
@@ -335,5 +400,47 @@ describe('normalizeStudyKit', () => {
       mindMap: { id: 'r', label: 'Root', children: [] },
     })
     expect(kit.mindMap).toEqual({ root: { id: 'r', label: 'Root', children: [] } })
+  })
+
+  it('normalizes a persisted cheat sheet and drops blank points', () => {
+    const kit = normalizeStudyKit({
+      cheatSheet: {
+        sections: [{ title: '  Borrowing  ', points: [' point ', '', 42, 'second'] }],
+      },
+    })
+    expect(kit.cheatSheet).toEqual({
+      sections: [{ title: 'Borrowing', points: ['point', 'second'] }],
+    })
+  })
+
+  it('drops a malformed persisted cheat sheet while keeping siblings and marks', () => {
+    const kit = normalizeStudyKit({
+      cheatSheet: {
+        sections: [
+          { title: '  ', points: ['orphan'] },
+          { title: 'Empty', points: [] },
+        ],
+      },
+      studyCards: {
+        cards: [{ id: 's', front: 'Front', back: 'Back' }],
+        marks: { s: 'known' },
+      },
+    })
+
+    expect(kit.cheatSheet).toBeUndefined()
+    expect(kit.studyCards?.cards).toHaveLength(1)
+    expect(kit.studyCards?.marks).toEqual({ s: 'known' })
+  })
+
+  it('caps persisted cheat-sheet sections and points', () => {
+    const kit = normalizeStudyKit({
+      cheatSheet: {
+        sections: Array.from({ length: MAX_CHEAT_SHEET_SECTIONS + 10 }, (_, index) => ({
+          title: `Section ${index}`,
+          points: ['p'],
+        })),
+      },
+    })
+    expect(kit.cheatSheet?.sections).toHaveLength(MAX_CHEAT_SHEET_SECTIONS)
   })
 })

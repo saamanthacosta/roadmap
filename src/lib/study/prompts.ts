@@ -132,6 +132,28 @@ Rules:
 - Nest at most 6 levels deep.`
 }
 
+function cheatSheetPrompt(): string {
+  return `You condense a study roadmap into a one-page cheat sheet.
+${JSON_RULES}
+
+Schema:
+{
+  "sections": [
+    {
+      "title": "short section title",
+      "points": ["a key fact or rule", "another concise point"]
+    }
+  ]
+}
+
+Rules:
+- Produce 4 to 8 sections, each covering a distinct part of the topic.
+- Every "title" is a short, non-empty phrase.
+- "points" is a non-empty array of short, self-contained facts, rules or formulas.
+- Keep each point to one line; do not repeat the same fact in two sections.
+- Stay within the roadmap topic and only include facts the learner needs for review.`
+}
+
 /** The JSON-only system prompt for one artifact. */
 export function buildStudySystemPrompt(artifactId: StudyArtifactId): string {
   switch (artifactId) {
@@ -143,6 +165,8 @@ export function buildStudySystemPrompt(artifactId: StudyArtifactId): string {
       return studyCardsPrompt()
     case 'mind-map':
       return mindMapPrompt()
+    case 'cheat-sheet':
+      return cheatSheetPrompt()
   }
 }
 
@@ -172,14 +196,20 @@ export function buildStudyUserPrompt(options: {
   transcript: RoadmapChatMessage[]
 }): string {
   const { artifact, roadmap, transcript } = options
-  const goal =
-    artifact === 'question-cards'
-      ? 'Create practice question cards from this roadmap.'
-      : artifact === 'interview-questions'
-        ? 'Create interview questions and model answers from this roadmap.'
-        : artifact === 'study-cards'
-          ? 'Create study cards from this roadmap.'
-          : 'Create a single-root mind map from this roadmap.'
+  const goal = (() => {
+    switch (artifact) {
+      case 'question-cards':
+        return 'Create practice question cards from this roadmap.'
+      case 'interview-questions':
+        return 'Create interview questions and model answers from this roadmap.'
+      case 'study-cards':
+        return 'Create study cards from this roadmap.'
+      case 'mind-map':
+        return 'Create a single-root mind map from this roadmap.'
+      case 'cheat-sheet':
+        return 'Create a one-page cheat sheet from this roadmap.'
+    }
+  })()
 
   return `${goal}
 

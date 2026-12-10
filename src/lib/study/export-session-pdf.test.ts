@@ -77,6 +77,14 @@ const kit: StudyKit = {
       ],
     },
   },
+  cheatSheet: {
+    sections: [
+      {
+        title: 'Borrowing rules',
+        points: ['One mutable borrow at a time.', 'Shared borrows are read-only.'],
+      },
+    ],
+  },
 }
 
 function text(lines: StudyPlanLine[]): string {
@@ -118,6 +126,8 @@ describe('buildStudyPlanLines', () => {
     expect(content).toContain('Interview questions')
     expect(content).toContain('Study cards')
     expect(content).toContain('Mind map')
+    expect(content).toContain('Cheat sheet')
+    expect(content).toContain('One mutable borrow at a time.')
   })
 
   it('skips artifacts that are empty', () => {
@@ -130,6 +140,18 @@ describe('buildStudyPlanLines', () => {
     expect(content).not.toContain('Question cards')
     expect(content).not.toContain('Interview questions')
     expect(content).not.toContain('Mind map')
+    expect(content).not.toContain('Cheat sheet')
+  })
+
+  it('renders cheat-sheet sections with indented bullet points', () => {
+    const lines = buildStudyPlanLines({ roadmap, kit: { cheatSheet: kit.cheatSheet } })
+    const heading = lines.find((line) => line.text === 'Cheat sheet')
+    const title = lines.find((line) => line.text === 'Borrowing rules')
+    const point = lines.find((line) => line.text === '• One mutable borrow at a time.')
+
+    expect(heading?.kind).toBe('heading')
+    expect(title?.indent).toBe(0)
+    expect(point?.indent).toBe(1)
   })
 
   it('indents mind-map nodes by depth', () => {

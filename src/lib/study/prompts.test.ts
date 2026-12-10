@@ -41,6 +41,14 @@ describe('buildStudySystemPrompt', () => {
     expect(buildStudySystemPrompt('interview-questions')).toContain('"questions"')
     expect(buildStudySystemPrompt('study-cards')).toContain('"cards"')
     expect(buildStudySystemPrompt('mind-map')).toContain('"root"')
+    expect(buildStudySystemPrompt('cheat-sheet')).toContain('"sections"')
+  })
+
+  it('describes the cheat-sheet section shape and non-empty points', () => {
+    const prompt = buildStudySystemPrompt('cheat-sheet')
+    expect(prompt).toContain('"title"')
+    expect(prompt).toContain('"points"')
+    expect(prompt).toContain('non-empty array')
   })
 })
 
@@ -90,6 +98,22 @@ describe('buildStudyUserPrompt', () => {
       transcript: [{ role: 'user', content: 'x'.repeat(5000) }],
     })
     expect(prompt.length).toBeLessThan(5000)
+  })
+
+  it('names the cheat-sheet goal instead of falling back to the mind map', () => {
+    const prompt = buildStudyUserPrompt({
+      artifact: 'cheat-sheet',
+      roadmap,
+      transcript: [],
+    })
+    expect(prompt).toContain('cheat sheet')
+    expect(prompt).not.toContain('single-root mind map')
+  })
+
+  it('keeps the mind-map goal on the mind-map branch', () => {
+    expect(
+      buildStudyUserPrompt({ artifact: 'mind-map', roadmap, transcript: [] }),
+    ).toContain('single-root mind map')
   })
 })
 

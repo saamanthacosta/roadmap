@@ -137,6 +137,20 @@ export const enUS = {
   'study.tool.resumePdf': 'Resume PDF',
   'study.tool.studyCards': 'Study cards',
   'study.tool.mindMap': 'Mind map',
+  'study.tool.cheatSheet': 'Cheat sheet',
+
+  'study.progress.title': 'Progress',
+  'study.progress.questions': '{attempted} / {total} practiced',
+  'study.progress.questionsLabel': 'Question cards practiced',
+  'study.progress.studyCards': '{known} known · {review} to review',
+  'study.progress.studyCardsLabel': 'Study cards known',
+  'study.progress.interviews': '{confident} confident · {review} to review',
+  'study.progress.interviewsLabel': 'Interview questions confident',
+  'study.review.action': 'Review {count} weak spots',
+  'study.review.title': 'Review weak spots',
+  'study.review.nothingDue': 'Nothing due — you have no weak spots.',
+  'study.review.practice': 'Practice',
+  'study.review.emptyArtifact': 'Nothing to review here right now.',
 
   'study.question.progress': 'Card {current} of {total}',
   'study.question.score': 'Score: {correct}',
@@ -182,6 +196,9 @@ export const enUS = {
 
   'study.mindMap.empty': 'No mind map yet.',
   'study.mindMap.ariaLabel': 'Mind map',
+
+  'study.cheatSheet.empty': 'No cheat sheet yet.',
+  'study.cheatSheet.ariaLabel': 'Cheat sheet',
 
   'study.pdf.exporting': 'Exporting…',
   'study.pdf.success': 'Downloaded {filename}',

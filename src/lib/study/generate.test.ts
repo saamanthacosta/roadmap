@@ -49,6 +49,10 @@ const questionCards = JSON.stringify({
   ],
 })
 
+const cheatSheet = JSON.stringify({
+  sections: [{ title: 'Ownership', points: ['One owner at a time.'] }],
+})
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe('generateStudyArtifact', () => {
@@ -81,6 +85,23 @@ describe('generateStudyArtifact', () => {
     expect(result.ok).toBe(true)
     if (result.ok && result.artifact.kind === 'question-cards') {
       expect(result.artifact.cards[0].answer).toBe('Sized')
+    }
+  })
+
+  it('generates a validated cheat sheet through the same stream path', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse(cheatSheet)))
+
+    const result = await generateStudyArtifact({
+      artifact: 'cheat-sheet',
+      settings,
+      roadmap,
+      transcript: [],
+      scheduler: syncScheduler,
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok && result.artifact.kind === 'cheat-sheet') {
+      expect(result.artifact.cheatSheet.sections[0].title).toBe('Ownership')
     }
   })
 

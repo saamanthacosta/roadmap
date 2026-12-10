@@ -356,6 +356,9 @@ describe('study kit persistence', () => {
       marks: { s: 'known' as const },
     },
     mindMap: { root: { id: 'root', label: 'Rust', children: [] } },
+    cheatSheet: {
+      sections: [{ title: 'Ownership', points: ['A value has one owner.'] }],
+    },
   }
 
   it('round-trips artifacts and progress', () => {
@@ -395,6 +398,37 @@ describe('study kit persistence', () => {
     expect(kit.studyCards?.cards).toEqual([{ id: 'ok', front: 'Front', back: 'Back' }])
     expect(kit.studyCards?.marks).toEqual({ ok: 'known' })
     expect(kit.questionCards).toBeUndefined()
+  })
+
+  it('drops a malformed persisted cheat sheet but keeps sibling artifacts and marks', () => {
+    writeRaw({
+      version: CHAT_SESSIONS_VERSION,
+      activeId: 's',
+      sessions: [
+        {
+          id: 's',
+          messages: [{ role: 'user', content: 'Learn Rust' }],
+          studyKit: {
+            cheatSheet: {
+              sections: [
+                { title: '   ', points: ['orphan point'] },
+                { title: 'Empty', points: [] },
+              ],
+            },
+            studyCards: {
+              cards: [{ id: 's', front: 'Ownership', back: 'One owner.' }],
+              marks: { s: 'known' },
+            },
+          },
+        },
+      ],
+    })
+
+    const kit = loadSessions().sessions[0].studyKit
+
+    expect(kit.cheatSheet).toBeUndefined()
+    expect(kit.studyCards?.cards).toHaveLength(1)
+    expect(kit.studyCards?.marks).toEqual({ s: 'known' })
   })
 })
 

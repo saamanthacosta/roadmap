@@ -5,12 +5,14 @@
  * right-side native `<dialog>` drawer below `lg` (backdrop, Escape, focus trap
  * and focus restoration come from `showModal()`, matching `ChatSidebar`).
  *
- * The five actions are session-level: four generate an artifact from the latest
+ * The six actions are session-level: five generate an artifact from the latest
  * settled roadmap and persist it on the session, while Resume PDF is an action
- * that exports the roadmap plus every generated artifact. Generation is guarded
- * synchronously against duplicate runs, and a reply that settles after a session
- * switch is written to the session that started it (the update callback is
- * captured at start), never to the newly selected session.
+ * that exports the roadmap plus every generated artifact. A progress card above
+ * the list summarises the kit and opens a weak-spot review that routes back into
+ * the same artifact views, filtered to the ids that need practice. Generation is
+ * guarded synchronously against duplicate runs, and a reply that settles after a
+ * session switch is written to the session that started it (the update callback
+ * is captured at start), never to the newly selected session.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { ChatSession } from '../lib/chat/sessions'
@@ -21,16 +23,19 @@ import type { LlmSettings } from '../lib/settings/llm-settings'
 import { exportSessionStudyPdf } from '../lib/study/export-session-pdf'
 import { generateStudyArtifact } from '../lib/study/generate'
 import { studyKitPatchFromArtifact } from '../lib/study/parse-study'
+import { weakSpotCount, weakSpots } from '../lib/study/progress'
 import {
   STUDY_TOOL_IDS,
   type StudyArtifactId,
   type StudyKit,
   type StudyToolId,
 } from '../lib/study/types'
+import CheatSheet from './CheatSheet'
 import InterviewQuestions from './InterviewQuestions'
 import MindMap from './MindMap'
 import QuestionCards from './QuestionCards'
 import StudyCards from './StudyCards'
+import StudyProgressCard from './StudyProgressCard'
 
 export interface StudyToolsPanelProps {
   session: ChatSession
@@ -52,6 +57,7 @@ const TOOL_LABELS: Record<StudyToolId, MessageKey> = {
   'resume-pdf': 'study.tool.resumePdf',
   'study-cards': 'study.tool.studyCards',
   'mind-map': 'study.tool.mindMap',
+  'cheat-sheet': 'study.tool.cheatSheet',
 }
 
 const ARTIFACT_LABELS: Record<StudyArtifactId, MessageKey> = {
@@ -59,6 +65,7 @@ const ARTIFACT_LABELS: Record<StudyArtifactId, MessageKey> = {
   'interview-questions': 'study.tool.interviewQuestions',
   'study-cards': 'study.tool.studyCards',
   'mind-map': 'study.tool.mindMap',
+  'cheat-sheet': 'study.tool.cheatSheet',
 }
 
 function hasArtifact(kit: StudyKit, id: StudyArtifactId): boolean {
@@ -71,10 +78,21 @@ function hasArtifact(kit: StudyKit, id: StudyArtifactId): boolean {
       return Boolean(kit.studyCards && kit.studyCards.cards.length > 0)
     case 'mind-map':
       return Boolean(kit.mindMap)
+    case 'cheat-sheet':
+      return Boolean(kit.cheatSheet && kit.cheatSheet.sections.length > 0)
   }
 }
 
 type PdfState = 'idle' | 'exporting' | 'error'
+
+/** Artifacts that can contribute weak items to the review queue. */
+type WeakArtifactId = 'question-cards' | 'interview-questions' | 'study-cards'
+
+/** A practice subset opened from the review queue. */
+interface PracticeFilter {
+  artifact: StudyArtifactId
+  ids: string[]
+}
 
 export default function StudyToolsPanel({
   session,
@@ -90,7 +108,8 @@ export default function StudyToolsPanel({
   const { t } = useI18n()
   const dialogRef = useRef<HTMLDialogElement>(null)
 
-  const [view, setView] = useState<StudyToolId | null>(null)
+  const [view, setView] = useState<StudyToolId | 'review' | null>(null)
+  const [practiceFilter, setPracticeFilter] = useState<PracticeFilter | null>(null)
   const [busy, setBusy] = useState<StudyArtifactId | null>(null)
   const busyRef = useRef(false)
   const runIdRef = useRef(0)
@@ -106,6 +125,7 @@ export default function StudyToolsPanel({
     runIdRef.current += 1
     busyRef.current = false
     setView(null)
+    setPracticeFilter(null)
     setBusy(null)
     setError(null)
     setConfirming(null)
@@ -128,6 +148,7 @@ export default function StudyToolsPanel({
     setBusy(artifact)
     setError(null)
     setConfirming(null)
+    setPracticeFilter(null)
 
     const update = onUpdateStudyKit
     const result = await generateStudyArtifact({
@@ -176,10 +197,18 @@ export default function StudyToolsPanel({
       return
     }
     setView(tool)
+    setPracticeFilter(null)
     setError(null)
     if (!hasArtifact(session.studyKit, tool) && roadmap && isConfigured) {
       void runGeneration(tool)
     }
+  }
+
+  const practiceWeak = (artifact: StudyArtifactId, ids: string[]) => {
+    setView(artifact)
+    setPracticeFilter({ artifact, ids })
+    setConfirming(null)
+    setError(null)
   }
 
   const renderError = (tool: StudyArtifactId) => (
@@ -201,6 +230,9 @@ export default function StudyToolsPanel({
     </div>
   )
 
+  const weakIdsFor = (tool: StudyArtifactId): string[] | undefined =>
+    practiceFilter?.artifact === tool ? practiceFilter.ids : undefined
+
   const renderStoredArtifact = (tool: StudyArtifactId) => {
     switch (tool) {
       case 'question-cards':
@@ -212,6 +244,7 @@ export default function StudyToolsPanel({
             roadmap={roadmap as Roadmap}
             isConfigured={isConfigured}
             onOpenSettings={onOpenSettings}
+            weakIds={weakIdsFor('question-cards')}
           />
         ) : null
       case 'interview-questions':
@@ -219,6 +252,7 @@ export default function StudyToolsPanel({
           <InterviewQuestions
             set={session.studyKit.interviewQuestions}
             onUpdate={(next) => onUpdateStudyKit({ interviewQuestions: next })}
+            weakIds={weakIdsFor('interview-questions')}
           />
         ) : null
       case 'study-cards':
@@ -226,11 +260,16 @@ export default function StudyToolsPanel({
           <StudyCards
             set={session.studyKit.studyCards}
             onUpdate={(next) => onUpdateStudyKit({ studyCards: next })}
+            weakIds={weakIdsFor('study-cards')}
           />
         ) : null
       case 'mind-map':
         return session.studyKit.mindMap ? (
           <MindMap mindMap={session.studyKit.mindMap} />
+        ) : null
+      case 'cheat-sheet':
+        return session.studyKit.cheatSheet ? (
+          <CheatSheet cheatSheet={session.studyKit.cheatSheet} />
         ) : null
     }
   }
@@ -262,7 +301,37 @@ export default function StudyToolsPanel({
   }
 
   const renderBody = (showClose: boolean) => {
-    const artifactView = view && view !== 'resume-pdf' ? view : null
+    const artifactView =
+      view && view !== 'resume-pdf' && view !== 'review' ? view : null
+
+    const spots = weakSpots(session.studyKit)
+    const weakCount = weakSpotCount(spots)
+    const reviewGroups: Array<{ tool: WeakArtifactId; ids: string[] }> = [
+      { tool: 'question-cards', ids: spots.questionCards },
+      { tool: 'interview-questions', ids: spots.interviewQuestions },
+      { tool: 'study-cards', ids: spots.studyCards },
+    ]
+
+    const weakItemLabel = (tool: WeakArtifactId, id: string): string => {
+      switch (tool) {
+        case 'question-cards':
+          return (
+            session.studyKit.questionCards?.cards.find((card) => card.id === id)
+              ?.prompt ?? id
+          )
+        case 'interview-questions':
+          return (
+            session.studyKit.interviewQuestions?.questions.find(
+              (question) => question.id === id,
+            )?.question ?? id
+          )
+        case 'study-cards':
+          return (
+            session.studyKit.studyCards?.cards.find((card) => card.id === id)
+              ?.front ?? id
+          )
+      }
+    }
 
     return (
       <div className="flex h-full min-h-0 flex-col">
@@ -316,6 +385,17 @@ export default function StudyToolsPanel({
             </p>
           )}
 
+          <StudyProgressCard
+            kit={session.studyKit}
+            hasRoadmap={Boolean(roadmap)}
+            onReview={() => {
+              setView('review')
+              setPracticeFilter(null)
+              setConfirming(null)
+              setError(null)
+            }}
+          />
+
           <ul aria-label={t('study.title')} className="space-y-1">
             {STUDY_TOOL_IDS.map((tool) => {
               const isPdf = tool === 'resume-pdf'
@@ -366,6 +446,55 @@ export default function StudyToolsPanel({
             <p role="alert" className="text-xs text-status-danger">
               {t('study.pdf.failed')}
             </p>
+          )}
+
+          {view === 'review' && (
+            <section
+              aria-label={t('study.review.title')}
+              className="space-y-2 border-t border-border pt-3"
+            >
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+                {t('study.review.title')}
+              </h3>
+
+              {weakCount === 0 ? (
+                <p role="status" className="text-xs text-fg-muted">
+                  {t('study.review.nothingDue')}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {reviewGroups.map(({ tool, ids }) =>
+                    ids.length === 0 ? null : (
+                      <div
+                        key={tool}
+                        className="rounded-md border border-border bg-surface p-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="min-w-0 truncate font-semibold text-fg">
+                            {t(ARTIFACT_LABELS[tool])}
+                          </p>
+                          <span className="shrink-0 text-fg-muted">{ids.length}</span>
+                        </div>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-fg-body">
+                          {ids.map((id) => (
+                            <li key={id} className="break-words">
+                              {weakItemLabel(tool, id)}
+                            </li>
+                          ))}
+                        </ul>
+                        <button
+                          type="button"
+                          onClick={() => practiceWeak(tool, ids)}
+                          className="mt-2 rounded-md border border-border bg-surface-raised px-2 py-1 font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        >
+                          {t('study.review.practice')}
+                        </button>
+                      </div>
+                    ),
+                  )}
+                </div>
+              )}
+            </section>
           )}
 
           {artifactView && (

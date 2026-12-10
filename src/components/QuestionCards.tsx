@@ -22,6 +22,8 @@ export interface QuestionCardsProps {
   roadmap: Roadmap
   isConfigured: boolean
   onOpenSettings: () => void
+  /** Optional weak-spot subset; when provided the deck shows only these ids. */
+  weakIds?: string[]
 }
 
 export default function QuestionCards({
@@ -31,6 +33,7 @@ export default function QuestionCards({
   roadmap,
   isConfigured,
   onOpenSettings,
+  weakIds,
 }: QuestionCardsProps) {
   const { t } = useI18n()
   const [index, setIndex] = useState(0)
@@ -42,16 +45,24 @@ export default function QuestionCards({
   const [feedbackBusy, setFeedbackBusy] = useState<string | null>(null)
   const feedbackBusyRef = useRef(false)
 
-  if (set.cards.length === 0) {
-    return <p className="px-2 py-4 text-xs text-fg-muted">{t('study.question.empty')}</p>
+  const cards = weakIds
+    ? set.cards.filter((entry) => weakIds.includes(entry.id))
+    : set.cards
+
+  if (cards.length === 0) {
+    return (
+      <p className="px-2 py-4 text-xs text-fg-muted">
+        {weakIds ? t('study.review.emptyArtifact') : t('study.question.empty')}
+      </p>
+    )
   }
 
-  const safeIndex = Math.min(index, set.cards.length - 1)
-  const card = set.cards[safeIndex]
+  const safeIndex = Math.min(index, cards.length - 1)
+  const card = cards[safeIndex]
   const attempt = set.attempts[card.id]
   const draft = drafts[card.id] ?? attempt?.answer ?? ''
   const isRevealed = revealed.has(card.id)
-  const score = Object.values(set.attempts).filter((entry) => entry.correct).length
+  const score = cards.filter((entry) => set.attempts[entry.id]?.correct).length
 
   const updateDraft = (value: string) => {
     setDrafts((current) => ({ ...current, [card.id]: value }))
@@ -123,8 +134,8 @@ export default function QuestionCards({
   const go = (delta: number) => {
     setIndex((current) => {
       const next = current + delta
-      if (next < 0) return set.cards.length - 1
-      if (next >= set.cards.length) return 0
+      if (next < 0) return cards.length - 1
+      if (next >= cards.length) return 0
       return next
     })
     setEmptyError(false)
@@ -137,7 +148,7 @@ export default function QuestionCards({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
         <span>
-          {t('study.question.progress', { current: safeIndex + 1, total: set.cards.length })}
+          {t('study.question.progress', { current: safeIndex + 1, total: cards.length })}
         </span>
         <span>{t('study.question.score', { correct: score })}</span>
       </div>

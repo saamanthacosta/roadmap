@@ -2,9 +2,10 @@
  * Study-kit contract for a chat session.
  *
  * A `StudyKit` is the set of artifacts generated from one roadmap session:
- * question cards, interview questions, study cards and a mind map. It lives on
- * `ChatSession.studyKit` and is persisted with the session, so a reload or a
- * session switch restores every artifact together with the learner's progress.
+ * question cards, interview questions, study cards, a mind map and a cheat
+ * sheet. It lives on `ChatSession.studyKit` and is persisted with the session,
+ * so a reload or a session switch restores every artifact together with the
+ * learner's progress.
  *
  * The shapes here are deliberately plain JSON: they are written by an LLM,
  * validated by `parse-study.ts`, normalized on load by the session store and
@@ -12,32 +13,40 @@
  * storage or React.
  */
 
-/** The five actions offered by the study-tools column. */
+/** The six actions offered by the study-tools column. */
 export type StudyToolId =
   | 'question-cards'
   | 'interview-questions'
-  | 'resume-pdf'
   | 'study-cards'
   | 'mind-map'
+  | 'cheat-sheet'
+  | 'resume-pdf'
 
-/** The four actions that generate and persist an artifact. */
+/** The five actions that generate and persist an artifact. */
 export type StudyArtifactId = Exclude<StudyToolId, 'resume-pdf'>
 
-/** The render order of the rail's option buttons. */
+/**
+ * The render order of the rail's option buttons.
+ *
+ * Learning tools come first and the Resume PDF action is last, so the rail
+ * reads as a study loop before it reads as an export menu.
+ */
 export const STUDY_TOOL_IDS: readonly StudyToolId[] = [
   'question-cards',
   'interview-questions',
-  'resume-pdf',
   'study-cards',
   'mind-map',
+  'cheat-sheet',
+  'resume-pdf',
 ]
 
-/** The four artifact generators, in rail order. */
+/** The five artifact generators, in rail order. */
 export const STUDY_ARTIFACT_IDS: readonly StudyArtifactId[] = [
   'question-cards',
   'interview-questions',
   'study-cards',
   'mind-map',
+  'cheat-sheet',
 ]
 
 /** Multiple-choice or free-text answer. */
@@ -126,12 +135,26 @@ export interface MindMap {
   root: MindMapNode
 }
 
+/** One titled section of a cheat sheet. */
+export interface CheatSheetSection {
+  /** Short section title, e.g. "Borrowing rules". */
+  title: string
+  /** Non-empty bullet points for this section. */
+  points: string[]
+}
+
+/** A condensed reference sheet, grouped into titled sections. */
+export interface CheatSheet {
+  sections: CheatSheetSection[]
+}
+
 /** Everything persisted on a session by the study-tools column. */
 export interface StudyKit {
   questionCards?: QuestionCardSet
   interviewQuestions?: InterviewQuestionSet
   studyCards?: StudyCardSet
   mindMap?: MindMap
+  cheatSheet?: CheatSheet
 }
 
 /** A partial update merged into a session's study kit. */
@@ -143,6 +166,7 @@ export type ParsedStudyArtifact =
   | { kind: 'interview-questions'; questions: InterviewQuestion[] }
   | { kind: 'study-cards'; cards: StudyCard[] }
   | { kind: 'mind-map'; mindMap: MindMap }
+  | { kind: 'cheat-sheet'; cheatSheet: CheatSheet }
 
 /** Why a study artifact could not be parsed. */
 export type StudyParseErrorReason = 'no-json' | 'invalid-json' | 'schema'

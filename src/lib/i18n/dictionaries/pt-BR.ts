@@ -138,6 +138,20 @@ export const ptBR: Record<MessageKey, string> = {
   'study.tool.resumePdf': 'PDF resumo',
   'study.tool.studyCards': 'Cartões de estudo',
   'study.tool.mindMap': 'Mapa mental',
+  'study.tool.cheatSheet': 'Folha de consulta',
+
+  'study.progress.title': 'Progresso',
+  'study.progress.questions': '{attempted} / {total} praticados',
+  'study.progress.questionsLabel': 'Cartões de perguntas praticados',
+  'study.progress.studyCards': '{known} sabidos · {review} para revisar',
+  'study.progress.studyCardsLabel': 'Cartões de estudo sabidos',
+  'study.progress.interviews': '{confident} com confiança · {review} para revisar',
+  'study.progress.interviewsLabel': 'Perguntas de entrevista com confiança',
+  'study.review.action': 'Revisar {count} pontos fracos',
+  'study.review.title': 'Revisar pontos fracos',
+  'study.review.nothingDue': 'Nada pendente — você não tem pontos fracos.',
+  'study.review.practice': 'Praticar',
+  'study.review.emptyArtifact': 'Nada para revisar aqui no momento.',
 
   'study.question.progress': 'Cartão {current} de {total}',
   'study.question.score': 'Pontuação: {correct}',
@@ -185,6 +199,9 @@ export const ptBR: Record<MessageKey, string> = {
 
   'study.mindMap.empty': 'Nenhum mapa mental ainda.',
   'study.mindMap.ariaLabel': 'Mapa mental',
+
+  'study.cheatSheet.empty': 'Nenhuma folha de consulta ainda.',
+  'study.cheatSheet.ariaLabel': 'Folha de consulta',
 
   'study.pdf.exporting': 'Exportando…',
   'study.pdf.success': 'Baixado como {filename}',

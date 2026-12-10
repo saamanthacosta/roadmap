@@ -13,6 +13,8 @@ import type { StudyCardMark, StudyCardSet } from '../lib/study/types'
 export interface StudyCardsProps {
   set: StudyCardSet
   onUpdate: (next: StudyCardSet) => void
+  /** Optional weak-spot subset; when provided the deck shows only these ids. */
+  weakIds?: string[]
 }
 
 function shuffled(ids: string[]): string[] {
@@ -24,12 +26,16 @@ function shuffled(ids: string[]): string[] {
   return next
 }
 
-export default function StudyCards({ set, onUpdate }: StudyCardsProps) {
+export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) {
   const { t } = useI18n()
+  const weakSet = weakIds ? new Set(weakIds) : null
+  const visibleCards = weakSet
+    ? set.cards.filter((card) => weakSet.has(card.id))
+    : set.cards
   // Marks are written back as a new normalized card array, so key the deck on
   // the ids themselves: marking a card must not reset its position or flip.
-  const deckSignature = set.cards.map((card) => card.id).join('\u0000')
-  const cardIds = useMemo(() => set.cards.map((card) => card.id), [deckSignature])
+  const deckSignature = visibleCards.map((card) => card.id).join('\u0000')
+  const cardIds = useMemo(() => visibleCards.map((card) => card.id), [deckSignature])
   const [order, setOrder] = useState<string[]>(cardIds)
   const [index, setIndex] = useState(0)
   const [flipped, setFlipped] = useState(false)
@@ -41,15 +47,20 @@ export default function StudyCards({ set, onUpdate }: StudyCardsProps) {
     setFlipped(false)
   }, [cardIds])
 
-  if (set.cards.length === 0) {
-    return <p className="px-2 py-4 text-xs text-fg-muted">{t('study.cards.empty')}</p>
+  if (visibleCards.length === 0) {
+    return (
+      <p className="px-2 py-4 text-xs text-fg-muted">
+        {weakIds ? t('study.review.emptyArtifact') : t('study.cards.empty')}
+      </p>
+    )
   }
 
-  const safeOrder = order.length > 0 ? order : cardIds
+  const orderedIds = weakSet ? order.filter((id) => weakSet.has(id)) : order
+  const safeOrder = orderedIds.length > 0 ? orderedIds : cardIds
   const currentId = safeOrder[Math.min(index, safeOrder.length - 1)]
-  const card = set.cards.find((entry) => entry.id === currentId) ?? set.cards[0]
+  const card = visibleCards.find((entry) => entry.id === currentId) ?? visibleCards[0]
   const mark = set.marks[card.id]
-  const single = set.cards.length <= 1
+  const single = visibleCards.length <= 1
 
   const go = (delta: number) => {
     const count = safeOrder.length

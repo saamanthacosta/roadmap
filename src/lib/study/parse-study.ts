@@ -14,6 +14,8 @@
  */
 import { extractJsonCandidate } from '../roadmap/parse-roadmap'
 import type {
+  CheatSheet,
+  CheatSheetSection,
   InterviewMark,
   InterviewQuestion,
   InterviewQuestionSet,
@@ -45,6 +47,11 @@ export const MAX_INTERVIEW_QUESTIONS = 40
 export const MAX_STUDY_CARDS = 120
 export const MAX_MIND_MAP_NODES = 200
 export const MAX_MIND_MAP_DEPTH = 16
+
+/** Longest cheat-sheet section title before it is truncated. */
+export const MAX_CHEAT_SHEET_TITLE = 160
+export const MAX_CHEAT_SHEET_SECTIONS = 40
+export const MAX_CHEAT_SHEET_POINTS = 80
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -399,6 +406,59 @@ function validateMindMap(candidate: unknown): StudyParseResult {
   return { ok: true, artifact: { kind: 'mind-map', mindMap: { root } } }
 }
 
+function validateCheatSheetSection(
+  raw: unknown,
+  index: number,
+  errors: string[],
+): CheatSheetSection | undefined {
+  const at = `sections[${index}]`
+  if (!isPlainObject(raw)) {
+    errors.push(`${at} must be an object`)
+    return undefined
+  }
+
+  const title = readString(raw.title, `${at}.title`, errors, MAX_CHEAT_SHEET_TITLE)
+  const points = readStringArray(raw.points, `${at}.points`, errors, { required: true })
+  if (points !== undefined && points.length === 0) {
+    errors.push(`${at}.points must contain at least one point`)
+    return undefined
+  }
+
+  if (title === undefined || points === undefined) return undefined
+  return { title, points }
+}
+
+function validateCheatSheet(candidate: unknown): StudyParseResult {
+  const errors: string[] = []
+  const raw = readCollection(candidate, 'sections', 'cheat sheet', errors)
+  if (raw === undefined) return failure('schema', errors)
+  if (raw.length === 0) {
+    return failure('schema', ['sections must contain at least one section'])
+  }
+  if (raw.length > MAX_CHEAT_SHEET_SECTIONS) {
+    return failure('schema', [
+      `sections must contain at most ${MAX_CHEAT_SHEET_SECTIONS} sections`,
+    ])
+  }
+
+  const sections: CheatSheetSection[] = []
+  let pointCount = 0
+  raw.forEach((item, index) => {
+    const section = validateCheatSheetSection(item, index, errors)
+    if (section !== undefined) {
+      pointCount += section.points.length
+      sections.push(section)
+    }
+  })
+
+  if (pointCount > MAX_CHEAT_SHEET_POINTS) {
+    errors.push(`cheat sheet must contain at most ${MAX_CHEAT_SHEET_POINTS} points`)
+  }
+
+  if (errors.length > 0 || sections.length === 0) return failure('schema', errors)
+  return { ok: true, artifact: { kind: 'cheat-sheet', cheatSheet: { sections } } }
+}
+
 /**
  * Turn an assistant reply into a validated artifact for `artifactId`.
  *
@@ -441,6 +501,8 @@ export function parseStudyArtifact(
         return validateStudyCards(parsed)
       case 'mind-map':
         return validateMindMap(parsed)
+      case 'cheat-sheet':
+        return validateCheatSheet(parsed)
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'unknown validation error'
@@ -456,7 +518,10 @@ export function parseStudyArtifact(
 /** Convert one parsed artifact into the patch a session stores. */
 export function studyKitPatchFromArtifact(
   artifact: ParsedStudyArtifact,
-): Pick<StudyKit, 'questionCards' | 'interviewQuestions' | 'studyCards' | 'mindMap'> {
+): Pick<
+  StudyKit,
+  'questionCards' | 'interviewQuestions' | 'studyCards' | 'mindMap' | 'cheatSheet'
+> {
   switch (artifact.kind) {
     case 'question-cards':
       return { questionCards: { cards: artifact.cards, attempts: {} } }
@@ -466,6 +531,8 @@ export function studyKitPatchFromArtifact(
       return { studyCards: { cards: artifact.cards, marks: {} } }
     case 'mind-map':
       return { mindMap: artifact.mindMap }
+    case 'cheat-sheet':
+      return { cheatSheet: artifact.cheatSheet }
   }
 }
 
@@ -655,6 +722,46 @@ function normalizeMindMap(raw: unknown): MindMap | undefined {
   return root ? { root } : undefined
 }
 
+function normalizeCheatSheetSection(raw: unknown): CheatSheetSection | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const title =
+    typeof raw.title === 'string'
+      ? truncate(raw.title.trim(), MAX_CHEAT_SHEET_TITLE)
+      : ''
+  if (!title) return undefined
+
+  const points = Array.isArray(raw.points)
+    ? raw.points
+        .filter((point): point is string => typeof point === 'string')
+        .map((point) => truncate(point.trim(), MAX_STUDY_TEXT))
+        .filter((point) => point.length > 0)
+    : []
+  if (points.length === 0) return undefined
+
+  return { title, points }
+}
+
+function normalizeCheatSheet(raw: unknown): CheatSheet | undefined {
+  if (!isPlainObject(raw) || !Array.isArray(raw.sections)) return undefined
+
+  const sections: CheatSheetSection[] = []
+  let pointCount = 0
+  for (const entry of raw.sections) {
+    if (sections.length >= MAX_CHEAT_SHEET_SECTIONS) break
+    if (pointCount >= MAX_CHEAT_SHEET_POINTS) break
+    const section = normalizeCheatSheetSection(entry)
+    if (!section) continue
+
+    const room = MAX_CHEAT_SHEET_POINTS - pointCount
+    const points = section.points.slice(0, room)
+    pointCount += points.length
+    sections.push({ title: section.title, points })
+  }
+
+  if (sections.length === 0) return undefined
+  return { sections }
+}
+
 /**
  * Normalize an arbitrary persisted value into a `StudyKit`.
  *
@@ -674,5 +781,7 @@ export function normalizeStudyKit(value: unknown): StudyKit {
   if (studyCards) kit.studyCards = studyCards
   const mindMap = normalizeMindMap(value.mindMap)
   if (mindMap) kit.mindMap = mindMap
+  const cheatSheet = normalizeCheatSheet(value.cheatSheet)
+  if (cheatSheet) kit.cheatSheet = cheatSheet
   return kit
 }

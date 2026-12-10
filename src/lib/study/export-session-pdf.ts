@@ -124,6 +124,16 @@ function mindMapLines(kit: StudyKit, lines: StudyPlanLine[]): void {
   walk(root.label, root.children, 0)
 }
 
+function cheatSheetLines(kit: StudyKit, lines: StudyPlanLine[]): void {
+  const sections = kit.cheatSheet?.sections ?? []
+  if (sections.length === 0) return
+  push(lines, 'heading', 'Cheat sheet')
+  sections.forEach((section) => {
+    push(lines, 'body', section.title)
+    section.points.forEach((point) => push(lines, 'tip', `• ${point}`, 1))
+  })
+}
+
 /**
  * Flatten a session into the lines the PDF renders.
  *
@@ -145,6 +155,7 @@ export function buildStudyPlanLines(source: StudyPlanSource): StudyPlanLine[] {
   interviewLines(kit, lines)
   studyCardLines(kit, lines)
   mindMapLines(kit, lines)
+  cheatSheetLines(kit, lines)
 
   return lines
 }

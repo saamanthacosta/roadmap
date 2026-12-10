@@ -12,14 +12,28 @@ import type { InterviewMark, InterviewQuestionSet } from '../lib/study/types'
 export interface InterviewQuestionsProps {
   set: InterviewQuestionSet
   onUpdate: (next: InterviewQuestionSet) => void
+  /** Optional weak-spot subset; when provided the bank shows only these ids. */
+  weakIds?: string[]
 }
 
-export default function InterviewQuestions({ set, onUpdate }: InterviewQuestionsProps) {
+export default function InterviewQuestions({
+  set,
+  onUpdate,
+  weakIds,
+}: InterviewQuestionsProps) {
   const { t } = useI18n()
   const [revealed, setRevealed] = useState<Set<string>>(new Set())
 
-  if (set.questions.length === 0) {
-    return <p className="px-2 py-4 text-xs text-fg-muted">{t('study.interview.empty')}</p>
+  const questions = weakIds
+    ? set.questions.filter((entry) => weakIds.includes(entry.id))
+    : set.questions
+
+  if (questions.length === 0) {
+    return (
+      <p className="px-2 py-4 text-xs text-fg-muted">
+        {weakIds ? t('study.review.emptyArtifact') : t('study.interview.empty')}
+      </p>
+    )
   }
 
   const toggleReveal = (id: string) => {
@@ -40,7 +54,7 @@ export default function InterviewQuestions({ set, onUpdate }: InterviewQuestions
 
   return (
     <div className="space-y-3">
-      {set.questions.map((question, index) => {
+      {questions.map((question, index) => {
         const open = revealed.has(question.id)
         const markValue = set.marks[question.id]
 
@@ -52,7 +66,7 @@ export default function InterviewQuestions({ set, onUpdate }: InterviewQuestions
             <p className="text-xs text-fg-muted">
               {t('study.interview.progress', {
                 current: index + 1,
-                total: set.questions.length,
+                total: questions.length,
               })}
             </p>
             <p className="mt-1 break-words text-sm font-medium text-fg">
