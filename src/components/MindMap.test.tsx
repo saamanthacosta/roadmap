@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest'
 import MindMap from './MindMap'
 import { renderWithProviders, screen } from '../test/render'
 import { sampleStudyKit } from '../test/fixtures'
+import { expectNoA11yViolations } from '../test/a11y'
 
 describe('MindMap', () => {
   it('traverses the visible tree with the keyboard and collapses a branch', async () => {
-    const { user } = renderWithProviders(<MindMap mindMap={sampleStudyKit.mindMap!} />)
+    const { user, container } = renderWithProviders(<MindMap mindMap={sampleStudyKit.mindMap!} />)
 
     expect(screen.getByRole('tree')).toBeInTheDocument()
     const nodes = screen.getAllByTestId('mind-map-node')
     expect(nodes).toHaveLength(4)
+    await expectNoA11yViolations(container, { name: 'study/mind-map' })
 
     nodes[0].focus()
     await user.keyboard('{ArrowDown}')

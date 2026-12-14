@@ -3,6 +3,7 @@ import App from './App'
 import { renderWithProviders, screen, waitFor } from '../test/render'
 import { compatibleSettings, settingsPayload } from '../test/fixtures'
 import { LLM_SETTINGS_STORAGE_KEY } from '../lib/settings/llm-settings'
+import { expectNoA11yViolations } from '../test/a11y'
 
 /** A response that emits one SSE token and then stays open until aborted. */
 function openSseResponse(token: string): Response {
@@ -25,10 +26,12 @@ function app() {
 
 describe('App', () => {
   it('shows the empty state and fills the composer from an example', async () => {
-    const { user } = app()
+    const { user, container } = app()
 
     expect(screen.getByTestId('chat-empty')).toBeInTheDocument()
     expect(screen.getByTestId('composer-input')).toHaveValue('')
+
+    await expectNoA11yViolations(container, { name: 'app/empty-state' })
 
     const example = screen.getAllByTestId('chat-example-button')[0]
     await user.click(example)
@@ -39,7 +42,7 @@ describe('App', () => {
 
   it('sends a prompt and stops the streaming reply', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => openSseResponse('Hello there')))
-    const { user } = app()
+    const { user, container } = app()
 
     await user.type(screen.getByTestId('composer-input'), 'Learn Rust{Enter}')
 
@@ -50,6 +53,8 @@ describe('App', () => {
       'drafting',
     )
 
+    await expectNoA11yViolations(container, { name: 'app/streaming' })
+
     await user.click(screen.getByTestId('composer-stop-button'))
     await waitFor(() => {
       expect(screen.getByTestId('composer-send-button')).toBeInTheDocument()
@@ -57,18 +62,30 @@ describe('App', () => {
     expect(screen.getByTestId('stream-status')).toHaveAttribute('data-phase', 'stopped')
   })
 
-  it('warns when the selected provider needs a key', () => {
-    app()
+  it('warns when the selected provider needs a key', async () => {
+    const { container } = renderWithProviders(<App />, {
+      storage: {
+        [LLM_SETTINGS_STORAGE_KEY]: settingsPayload({
+          ...compatibleSettings,
+          providerId: 'openai',
+          apiKey: '',
+        }),
+      },
+    })
 
     // The default provider is keyless (OpenAI-compatible); a key-required
     // provider is selected by seeding its settings instead.
-    expect(screen.queryByTestId('composer-unconfigured')).not.toBeInTheDocument()
+    expect(screen.getByTestId('composer-unconfigured')).toBeInTheDocument()
+
+    await expectNoA11yViolations(container, { name: 'app/composer-unconfigured' })
   })
 
   it('opens the settings modal from the header', async () => {
-    const { user } = app()
+    const { user, container } = app()
 
     await user.click(screen.getByTestId('header-settings-button'))
     expect(screen.getByTestId('settings-dialog')).toHaveAttribute('open')
+
+    await expectNoA11yViolations(container, { name: 'app/settings-open' })
   })
 })

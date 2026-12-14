@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import StepSizeControl from './StepSizeControl'
 import { renderWithProviders, screen } from '../test/render'
 import type { RoadmapStepSize } from '../lib/roadmap/prompt'
+import { expectNoA11yViolations } from '../test/a11y'
 
 describe('StepSizeControl', () => {
   it('marks the current size and reports the selected option', async () => {
     const onChange = vi.fn<(size: RoadmapStepSize) => void>()
-    const { user } = renderWithProviders(<StepSizeControl value="auto" onChange={onChange} />)
+    const { user, container } = renderWithProviders(<StepSizeControl value="auto" onChange={onChange} />)
 
     const options = screen.getAllByTestId('composer-step-size-option')
     expect(options).toHaveLength(4)
@@ -14,6 +15,7 @@ describe('StepSizeControl', () => {
       'aria-pressed',
       'true',
     )
+    await expectNoA11yViolations(container, { name: 'composer/step-size' })
 
     const compact = options.find((option) => option.dataset.size === 'compact')
     if (!compact) throw new Error('compact option not rendered')

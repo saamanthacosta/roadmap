@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import RoadmapNodeChat from './RoadmapNodeChat'
 import { renderWithProviders, screen, waitFor } from '../test/render'
 import { compatibleSettings, sampleRoadmap } from '../test/fixtures'
+import { expectNoA11yViolations } from '../test/a11y'
 
 /** A response that emits one SSE token and then stays open until aborted. */
 function openSseResponse(token: string): Response {
@@ -34,7 +35,7 @@ function Harness() {
 
 describe('RoadmapNodeChat', () => {
   it('fills the composer from a starter question', async () => {
-    const { user } = renderWithProviders(
+    const { user, container } = renderWithProviders(
       <RoadmapNodeChat
         roadmap={sampleRoadmap}
         node={sampleRoadmap.nodes[0]}
@@ -46,6 +47,8 @@ describe('RoadmapNodeChat', () => {
       />,
     )
 
+    await expectNoA11yViolations(container, { name: 'node-chat/default' })
+
     const starter = screen.getAllByTestId('node-chat-starter-button')[0]
     await user.click(starter)
 
@@ -55,13 +58,14 @@ describe('RoadmapNodeChat', () => {
 
   it('sends a scoped message and stops the stream', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => openSseResponse('Ownership is unique.')))
-    const { user } = renderWithProviders(<Harness />)
+    const { user, container } = renderWithProviders(<Harness />)
 
     await user.type(screen.getByTestId('node-chat-input'), 'Explain ownership{Enter}')
 
     expect(await screen.findByTestId('node-chat-stop-button')).toBeInTheDocument()
     expect(screen.getByText('Explain ownership')).toBeInTheDocument()
     expect(screen.getByText('Ownership is unique.')).toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'node-chat/streaming' })
 
     await user.click(screen.getByTestId('node-chat-stop-button'))
     await waitFor(() => {
@@ -70,8 +74,8 @@ describe('RoadmapNodeChat', () => {
     expect(screen.getByTestId('stream-status')).toHaveAttribute('data-phase', 'stopped')
   })
 
-  it('shows the unconfigured notice instead of enabling send', () => {
-    renderWithProviders(
+  it('shows the unconfigured notice instead of enabling send', async () => {
+    const { container } = renderWithProviders(
       <RoadmapNodeChat
         roadmap={sampleRoadmap}
         node={sampleRoadmap.nodes[0]}
@@ -85,5 +89,6 @@ describe('RoadmapNodeChat', () => {
 
     expect(screen.getByTestId('node-chat-unconfigured')).toBeInTheDocument()
     expect(screen.getByTestId('node-chat-input')).toBeDisabled()
+    await expectNoA11yViolations(container, { name: 'node-chat/unconfigured' })
   })
 })

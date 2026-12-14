@@ -2,18 +2,21 @@ import { describe, expect, it, vi } from 'vitest'
 import StudyCards from './StudyCards'
 import { renderWithProviders, screen } from '../test/render'
 import { sampleStudyKit } from '../test/fixtures'
+import { expectNoA11yViolations } from '../test/a11y'
 
 describe('StudyCards', () => {
   it('flips a card and records a known mark', async () => {
     const set = sampleStudyKit.studyCards!
     const onUpdate = vi.fn()
-    const { user } = renderWithProviders(<StudyCards set={set} onUpdate={onUpdate} />)
+    const { user, container } = renderWithProviders(<StudyCards set={set} onUpdate={onUpdate} />)
 
     const flip = screen.getByTestId('study-card-flip-button')
     expect(flip).toHaveTextContent('What is ownership?')
+    await expectNoA11yViolations(container, { name: 'study/study-cards-front' })
 
     await user.click(flip)
     expect(screen.getByTestId('study-card-flip-button')).toHaveTextContent('One owner per value.')
+    await expectNoA11yViolations(container, { name: 'study/study-cards-back' })
 
     await user.click(screen.getByTestId('study-card-known-button'))
     expect(onUpdate).toHaveBeenCalledWith({

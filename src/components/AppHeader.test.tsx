@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import AppHeader from './AppHeader'
 import { renderWithProviders, screen, waitFor, within } from '../test/render'
+import { expectNoA11yViolations } from '../test/a11y'
 
 type HeaderProps = ComponentProps<typeof AppHeader>
 
@@ -18,7 +19,9 @@ function header(overrides: Partial<HeaderProps> = {}) {
 
 describe('AppHeader', () => {
   it('opens the language listbox and switches to PT-BR', async () => {
-    const { user } = renderWithProviders(header(), { locale: 'en-US' })
+    const { user, container } = renderWithProviders(header(), { locale: 'en-US' })
+
+    await expectNoA11yViolations(container, { name: 'header/default' })
 
     const trigger = screen.getByTestId('header-language-trigger')
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
@@ -27,6 +30,8 @@ describe('AppHeader', () => {
     const menu = screen.getByTestId('header-language-menu')
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
     expect(within(menu).getAllByTestId('header-language-option')).toHaveLength(2)
+
+    await expectNoA11yViolations(container, { name: 'header/language-menu-open' })
 
     await user.click(
       within(menu)
@@ -40,10 +45,11 @@ describe('AppHeader', () => {
   })
 
   it('switches the theme and applies the dark class to <html>', async () => {
-    const { user } = renderWithProviders(header(), { theme: 'light' })
+    const { user, container } = renderWithProviders(header(), { theme: 'light' })
 
     await user.click(screen.getByTestId('header-theme-trigger'))
     const menu = screen.getByTestId('header-theme-menu')
+    await expectNoA11yViolations(container, { name: 'header/theme-menu-open', theme: 'light' })
     await user.click(
       within(menu)
         .getAllByTestId('header-theme-option')
@@ -54,10 +60,11 @@ describe('AppHeader', () => {
     await waitFor(() => expect(document.documentElement).toHaveClass('dark'))
   })
 
-  it('follows the OS preference when the mode is system', () => {
-    renderWithProviders(header(), { theme: 'system', systemDark: true })
+  it('follows the OS preference when the mode is system', async () => {
+    const { container } = renderWithProviders(header(), { theme: 'system', systemDark: true })
 
     expect(document.documentElement).toHaveClass('dark')
+    await expectNoA11yViolations(container, { name: 'header/dark', theme: 'dark' })
   })
 
   it('moves through language options with the arrow keys', async () => {

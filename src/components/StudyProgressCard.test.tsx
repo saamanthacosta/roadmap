@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import StudyProgressCard from './StudyProgressCard'
 import { renderWithProviders, screen, within } from '../test/render'
 import { sampleStudyKit, sampleStudyKitWithProgress } from '../test/fixtures'
+import { expectNoA11yViolations } from '../test/a11y'
 
 describe('StudyProgressCard', () => {
   it('summarises each artifact and opens the weak-spot review', async () => {
     const onReview = vi.fn()
-    const { user } = renderWithProviders(
+    const { user, container } = renderWithProviders(
       <StudyProgressCard
         kit={sampleStudyKitWithProgress}
         hasRoadmap
@@ -15,6 +16,7 @@ describe('StudyProgressCard', () => {
     )
 
     expect(screen.getAllByTestId('study-progress-row')).toHaveLength(3)
+    await expectNoA11yViolations(container, { name: 'study/progress' })
     const questionRow = screen
       .getAllByTestId('study-progress-row')
       .find((row) => row.dataset.artifact === 'question-cards')!

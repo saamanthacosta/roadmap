@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import SettingsModal from './SettingsModal'
 import { renderWithProviders, screen } from '../test/render'
 import { sampleSettings } from '../test/fixtures'
+import { expectNoA11yViolations } from '../test/a11y'
 
 function modal(open: boolean, onClose = vi.fn()) {
   return (
@@ -20,12 +21,13 @@ function modal(open: boolean, onClose = vi.fn()) {
 }
 
 describe('SettingsModal', () => {
-  it('opens the native dialog and renders the panel', () => {
-    renderWithProviders(modal(true))
+  it('opens the native dialog and renders the panel', async () => {
+    const { container } = renderWithProviders(modal(true))
 
     const dialog = screen.getByTestId('settings-dialog')
     expect(dialog).toHaveAttribute('open')
     expect(screen.getByTestId('settings-panel')).toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'settings/modal-open' })
   })
 
   it('closes the dialog from the close button', async () => {

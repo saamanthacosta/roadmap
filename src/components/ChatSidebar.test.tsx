@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import ChatSidebar from './ChatSidebar'
 import { renderWithProviders, screen, within } from '../test/render'
 import { sampleChatSession } from '../test/fixtures'
+import { expectNoA11yViolations } from '../test/a11y'
 
 function sidebar(overrides: Partial<ComponentProps<typeof ChatSidebar>> = {}) {
   return (
@@ -24,14 +25,18 @@ function sidebar(overrides: Partial<ComponentProps<typeof ChatSidebar>> = {}) {
 describe('ChatSidebar', () => {
   it('opens the session menu and renames in place', async () => {
     const onRename = vi.fn()
-    const { user } = renderWithProviders(sidebar({ onRename }))
+    const { user, container } = renderWithProviders(sidebar({ onRename }))
     const list = screen.getByTestId('sidebar')
+
+    await expectNoA11yViolations(container, { name: 'sidebar/list' })
 
     await user.click(within(list).getByTestId('sidebar-session-menu-trigger'))
     expect(within(list).getByTestId('sidebar-session-menu')).toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'sidebar/session-menu' })
 
     await user.click(within(list).getByTestId('sidebar-session-rename-button'))
     const input = within(list).getByTestId('sidebar-rename-input')
+    await expectNoA11yViolations(container, { name: 'sidebar/rename' })
     await user.clear(input)
     await user.type(input, 'Rust deep dive{Enter}')
 
@@ -41,12 +46,13 @@ describe('ChatSidebar', () => {
 
   it('asks for confirmation before deleting', async () => {
     const onDelete = vi.fn()
-    const { user } = renderWithProviders(sidebar({ onDelete }))
+    const { user, container } = renderWithProviders(sidebar({ onDelete }))
     const list = screen.getByTestId('sidebar')
 
     await user.click(within(list).getByTestId('sidebar-session-menu-trigger'))
     await user.click(within(list).getByTestId('sidebar-session-delete-button'))
     expect(within(list).getByTestId('sidebar-delete-confirm')).toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'sidebar/delete-confirm' })
 
     await user.click(within(list).getByTestId('sidebar-delete-confirm-button'))
     expect(onDelete).toHaveBeenCalledWith(sampleChatSession.id)
@@ -74,10 +80,11 @@ describe('ChatSidebar', () => {
     expect(selects[1]).toHaveFocus()
   })
 
-  it('lists an empty state without sessions', () => {
-    renderWithProviders(sidebar({ sessions: [] }))
+  it('lists an empty state without sessions', async () => {
+    const { container } = renderWithProviders(sidebar({ sessions: [] }))
     const list = screen.getByTestId('sidebar')
 
     expect(within(list).getByTestId('sidebar-empty')).toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'sidebar/empty' })
   })
 })

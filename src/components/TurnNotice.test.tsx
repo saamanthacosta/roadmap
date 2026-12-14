@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import TurnNotice from './TurnNotice'
 import { renderWithProviders, screen } from '../test/render'
+import { expectNoA11yViolations } from '../test/a11y'
 
 describe('TurnNotice', () => {
   it('renders a transport error with a settings shortcut and provider body', async () => {
     const onOpenSettings = vi.fn()
-    const { user } = renderWithProviders(
+    const { user, container } = renderWithProviders(
       <TurnNotice
         variant="error"
         code="auth"
@@ -18,6 +19,7 @@ describe('TurnNotice', () => {
     expect(screen.getByTestId('turn-error')).toHaveAttribute('data-hint', 'auth')
     expect(screen.getByTestId('turn-error')).toHaveTextContent('401')
     expect(screen.getByTestId('turn-error-detail')).toHaveTextContent('invalid api key')
+    await expectNoA11yViolations(container, { name: 'chat/turn-error' })
 
     await user.click(screen.getByTestId('turn-settings-button'))
     expect(onOpenSettings).toHaveBeenCalledTimes(1)

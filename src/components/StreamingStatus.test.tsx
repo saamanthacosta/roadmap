@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import StreamingStatus from './StreamingStatus'
 import { renderWithProviders, screen } from '../test/render'
+import { expectNoA11yViolations } from '../test/a11y'
 
 describe('StreamingStatus', () => {
-  it('announces the active stream phase through its data attribute', () => {
-    const { rerender } = renderWithProviders(<StreamingStatus phase="thinking" />)
+  it('announces the active stream phase through its data attribute', async () => {
+    const { rerender, container } = renderWithProviders(<StreamingStatus phase="thinking" />)
 
     const status = screen.getByRole('status')
     expect(status).toHaveAttribute('data-phase', 'thinking')
     expect(status).toHaveAttribute('aria-live', 'polite')
+    await expectNoA11yViolations(container, { name: 'streaming/thinking' })
 
     rerender(<StreamingStatus phase="drafting" />)
     expect(screen.getByTestId('stream-status')).toHaveAttribute('data-phase', 'drafting')

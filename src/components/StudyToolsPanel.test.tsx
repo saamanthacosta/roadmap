@@ -7,6 +7,7 @@ import {
   sampleSettings,
   sampleStudyKitWithProgress,
 } from '../test/fixtures'
+import { expectNoA11yViolations } from '../test/a11y'
 
 function tool(id: string): HTMLElement {
   const match = screen
@@ -18,7 +19,7 @@ function tool(id: string): HTMLElement {
 
 describe('StudyToolsPanel', () => {
   it('lists every tool and switches to a stored artifact', async () => {
-    const { user } = renderWithProviders(
+    const { user, container } = renderWithProviders(
       <StudyToolsPanel
         session={sampleChatSession}
         settings={sampleSettings}
@@ -34,11 +35,13 @@ describe('StudyToolsPanel', () => {
 
     const rail = screen.getByTestId('study-rail')
     expect(within(rail).getAllByTestId('study-tool-button')).toHaveLength(6)
+    await expectNoA11yViolations(container, { name: 'study/rail' })
 
     await user.click(tool('question-cards'))
     const panel = screen.getByTestId('study-artifact-panel')
     expect(panel).toHaveAttribute('data-tool', 'question-cards')
     expect(within(panel).getByTestId('question-prompt')).toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'study/question-cards-artifact' })
   })
 
   it('asks for confirmation before regenerating an artifact', async () => {
@@ -65,7 +68,7 @@ describe('StudyToolsPanel', () => {
   })
 
   it('opens the weak-spot review from the progress card', async () => {
-    const { user } = renderWithProviders(
+    const { user, container } = renderWithProviders(
       <StudyToolsPanel
         session={{ ...sampleChatSession, studyKit: sampleStudyKitWithProgress }}
         settings={sampleSettings}
@@ -82,10 +85,11 @@ describe('StudyToolsPanel', () => {
     await user.click(screen.getByTestId('study-progress-review-button'))
     expect(screen.getByTestId('study-review')).toBeInTheDocument()
     expect(screen.getAllByTestId('study-review-item')).toHaveLength(3)
+    await expectNoA11yViolations(container, { name: 'study/review-queue' })
   })
 
-  it('warns and disables generation when there is no roadmap', () => {
-    renderWithProviders(
+  it('warns and disables generation when there is no roadmap', async () => {
+    const { container } = renderWithProviders(
       <StudyToolsPanel
         session={sampleChatSession}
         settings={sampleSettings}
@@ -100,5 +104,6 @@ describe('StudyToolsPanel', () => {
 
     expect(screen.getByTestId('study-empty-roadmap')).toBeInTheDocument()
     expect(tool('question-cards')).toBeDisabled()
+    await expectNoA11yViolations(container, { name: 'study/no-roadmap' })
   })
 })

@@ -4,6 +4,7 @@ import SettingsPanel from './SettingsPanel'
 import { clearKey } from '../lib/settings/llm-settings'
 import { renderWithProviders, screen } from '../test/render'
 import { sampleSettings } from '../test/fixtures'
+import { expectNoA11yViolations } from '../test/a11y'
 
 type PanelProps = ComponentProps<typeof SettingsPanel>
 
@@ -25,15 +26,17 @@ function panel(overrides: Partial<PanelProps> = {}) {
 describe('SettingsPanel', () => {
   it('saves an edited model and shows the unsaved cue', async () => {
     const onSave = vi.fn(() => true)
-    const { user } = renderWithProviders(panel({ onSave }))
+    const { user, container } = renderWithProviders(panel({ onSave }))
 
     expect(screen.getByTestId('settings-masked-key')).toHaveTextContent('1234')
     expect(screen.queryByTestId('settings-unsaved-indicator')).not.toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'settings/masked-key' })
 
     await user.clear(screen.getByTestId('settings-model-input'))
     await user.type(screen.getByTestId('settings-model-input'), 'gpt-4.1')
 
     expect(screen.getByTestId('settings-unsaved-indicator')).toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'settings/unsaved-dirty' })
     await user.click(screen.getByTestId('settings-save-button'))
 
     expect(onSave).toHaveBeenCalledWith({ ...sampleSettings, model: 'gpt-4.1' })
@@ -60,11 +63,12 @@ describe('SettingsPanel', () => {
       )
     }
 
-    const { user } = renderWithProviders(<ClearKeyHarness />)
+    const { user, container } = renderWithProviders(<ClearKeyHarness />)
 
     await user.click(screen.getByTestId('settings-clear-key-button'))
     expect(onClearKey).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('settings-api-key-input')).toHaveValue('')
+    await expectNoA11yViolations(container, { name: 'settings/api-key-input' })
   })
 
   it('adopts the registry defaults when the provider changes', async () => {
@@ -79,9 +83,10 @@ describe('SettingsPanel', () => {
     expect(screen.getByTestId('settings-api-key-input')).toHaveValue('')
   })
 
-  it('shows the storage warning when persistence is unavailable', () => {
-    renderWithProviders(panel({ storageAvailable: false }))
+  it('shows the storage warning when persistence is unavailable', async () => {
+    const { container } = renderWithProviders(panel({ storageAvailable: false }))
 
     expect(screen.getByTestId('settings-storage-notice')).toBeInTheDocument()
+    await expectNoA11yViolations(container, { name: 'settings/storage-notice' })
   })
 })
