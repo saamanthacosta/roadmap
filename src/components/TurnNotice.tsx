@@ -106,6 +106,7 @@ export default function TurnNotice({
     <div
       role="alert"
       data-testid="turn-error"
+      data-hint={hint.kind}
       className="rounded-md border border-status-danger/40 bg-status-danger/10 p-3 text-sm text-status-danger"
     >
       <p className="flex items-start gap-2 font-medium">

@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import MindMap from './MindMap'
+import { renderWithProviders, screen } from '../test/render'
+import { sampleStudyKit } from '../test/fixtures'
+
+describe('MindMap', () => {
+  it('traverses the visible tree with the keyboard and collapses a branch', async () => {
+    const { user } = renderWithProviders(<MindMap mindMap={sampleStudyKit.mindMap!} />)
+
+    expect(screen.getByRole('tree')).toBeInTheDocument()
+    const nodes = screen.getAllByTestId('mind-map-node')
+    expect(nodes).toHaveLength(4)
+
+    nodes[0].focus()
+    await user.keyboard('{ArrowDown}')
+    expect(nodes[1]).toHaveFocus()
+
+    await user.keyboard('{ArrowLeft}')
+    expect(nodes[1].closest('[role="treeitem"]')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    expect(screen.getAllByTestId('mind-map-node')).toHaveLength(3)
+
+    await user.keyboard('{ArrowLeft}')
+    expect(nodes[0]).toHaveFocus()
+
+    await user.click(nodes[0])
+    expect(screen.getAllByTestId('mind-map-node')).toHaveLength(1)
+    expect(screen.getByRole('treeitem')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('moves focus to the first and last visible node with Home and End', async () => {
+    const { user } = renderWithProviders(<MindMap mindMap={sampleStudyKit.mindMap!} />)
+    const nodes = screen.getAllByTestId('mind-map-node')
+
+    nodes[1].focus()
+    await user.keyboard('{End}')
+    expect(nodes[nodes.length - 1]).toHaveFocus()
+
+    await user.keyboard('{Home}')
+    expect(nodes[0]).toHaveFocus()
+  })
+})

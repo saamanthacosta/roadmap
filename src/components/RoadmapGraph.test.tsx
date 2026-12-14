@@ -1,0 +1,49 @@
+import { describe, expect, it, vi } from 'vitest'
+import RoadmapGraph from './RoadmapGraph'
+import { fireEvent, renderWithProviders, screen, waitFor, within } from '../test/render'
+import { sampleRoadmap, sampleSettings } from '../test/fixtures'
+
+function graph() {
+  return (
+    <RoadmapGraph
+      roadmap={sampleRoadmap}
+      sourcePrompt="Learn Rust"
+      settings={sampleSettings}
+      isConfigured
+      onOpenSettings={vi.fn()}
+    />
+  )
+}
+
+describe('RoadmapGraph', () => {
+  it('renders every node and opens the node dialog from a card', async () => {
+    const { user } = renderWithProviders(graph())
+
+    expect(screen.getByTestId('roadmap-graph')).toBeInTheDocument()
+    const nodes = screen.getAllByTestId('roadmap-node')
+    expect(nodes).toHaveLength(sampleRoadmap.nodes.length)
+    expect(screen.getByTestId('roadmap-export-jpeg-button')).toBeInTheDocument()
+    expect(screen.getByTestId('roadmap-export-pdf-button')).toBeInTheDocument()
+
+    await user.click(nodes.find((node) => node.dataset.nodeId === 'ownership')!)
+
+    const dialog = screen.getByTestId('node-dialog')
+    expect(dialog).toHaveAttribute('open')
+    expect(within(dialog).getByRole('heading', { name: 'Ownership and borrowing' })).toBeInTheDocument()
+
+    await user.click(within(dialog).getByTestId('node-close-button'))
+    expect((dialog as HTMLDialogElement).open).toBe(false)
+  })
+
+  it('reveals the edge tooltip on keyboard focus', async () => {
+    renderWithProviders(graph())
+
+    const hit = screen.getAllByTestId('roadmap-edge-hit')[0]
+    fireEvent.focusIn(hit)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('roadmap-edge-tooltip')).toBeInTheDocument()
+    })
+    expect(screen.getByTestId('roadmap-edge-tooltip')).toHaveTextContent('Rust basics')
+  })
+})
