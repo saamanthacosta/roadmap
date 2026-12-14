@@ -10,7 +10,7 @@
  * own scroll container. Below that the same panels become Details/Chat tabs so
  * the dialog stays usable at phone widths without leaving the viewport.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { DIFFICULTY_MESSAGE_KEYS } from '../lib/i18n/translate'
 import type { Roadmap, RoadmapNode } from '../lib/roadmap/types'
@@ -58,6 +58,8 @@ export default function RoadmapNodeDialog({
 }: RoadmapNodeDialogProps) {
   const { t } = useI18n()
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const detailsTabRef = useRef<HTMLButtonElement>(null)
+  const chatTabRef = useRef<HTMLButtonElement>(null)
   const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const titleId = `roadmap-node-title-${baseId}`
   const detailsTabId = `roadmap-node-details-tab-${baseId}`
@@ -88,6 +90,36 @@ export default function RoadmapNodeDialog({
   }, [node, roadmap])
 
   const close = () => dialogRef.current?.close()
+
+  // Roving tabindex: only the selected tab is in the Tab order, and the arrow
+  // keys move selection + focus between the two tabs (WAI-ARIA tabs pattern).
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: NodeTab) => {
+    const order: NodeTab[] = ['details', 'chat']
+    const index = order.indexOf(current)
+    let next: NodeTab | undefined
+    switch (event.key) {
+      case 'ArrowRight':
+      case 'ArrowDown':
+        next = order[(index + 1) % order.length]
+        break
+      case 'ArrowLeft':
+      case 'ArrowUp':
+        next = order[(index - 1 + order.length) % order.length]
+        break
+      case 'Home':
+        next = order[0]
+        break
+      case 'End':
+        next = order[order.length - 1]
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    setTab(next)
+    const ref = next === 'details' ? detailsTabRef : chatTabRef
+    ref.current?.focus()
+  }
 
   // Close the node dialog before opening AI settings so two native modals never
   // stack. Closing also fires `onClose`, which clears the selected node.
@@ -142,10 +174,13 @@ export default function RoadmapNodeDialog({
               type="button"
               role="tab"
               data-testid="node-details-tab"
+              ref={detailsTabRef}
               id={detailsTabId}
               aria-selected={tab === 'details'}
               aria-controls={detailsPanelId}
+              tabIndex={tab === 'details' ? 0 : -1}
               onClick={() => setTab('details')}
+              onKeyDown={(event) => handleTabKeyDown(event, 'details')}
               className={tabClass(tab === 'details')}
             >
               {t('nodeChat.tabDetails')}
@@ -154,10 +189,13 @@ export default function RoadmapNodeDialog({
               type="button"
               role="tab"
               data-testid="node-chat-tab"
+              ref={chatTabRef}
               id={chatTabId}
               aria-selected={tab === 'chat'}
               aria-controls={chatPanelId}
+              tabIndex={tab === 'chat' ? 0 : -1}
               onClick={() => setTab('chat')}
+              onKeyDown={(event) => handleTabKeyDown(event, 'chat')}
               className={tabClass(tab === 'chat')}
             >
               {t('nodeChat.tabChat')}

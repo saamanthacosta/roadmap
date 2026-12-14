@@ -285,7 +285,7 @@ export default function RoadmapGraph({
       <div ref={captureRef} className="bg-surface-raised">
         <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="text-base font-semibold text-fg">{roadmap.title}</h3>
+            <h2 className="text-base font-semibold text-fg">{roadmap.title}</h2>
             <p className="text-xs text-fg-muted">
               {roadmap.topic} · {t('roadmap.steps', { count: roadmap.nodes.length })} ·{' '}
               {t('roadmap.selectStep')}

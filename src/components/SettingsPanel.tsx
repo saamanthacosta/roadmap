@@ -14,7 +14,7 @@
  * cross-tab update is reconciled field-by-field: the draft keeps the fields the
  * user edited and adopts the untouched ones.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { describeProviderFailure } from '../lib/llm/error-hints'
 import { PROVIDER_FAILURE_HINT_KEYS } from '../lib/llm/hint-keys'
@@ -62,6 +62,8 @@ export default function SettingsPanel({
 }: SettingsPanelProps) {
   const { t } = useI18n()
   const providers = useMemo(() => listProviders(), [])
+  const apiKeyLabelId = `settings-api-key-label-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const baseUrlHelpId = `settings-base-url-help-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const [draft, setDraft] = useState<LlmSettings>(settings)
   // Last `settings` prop seen: a draft field still equal to it was not edited.
   const baselineRef = useRef<LlmSettings>(settings)
@@ -287,8 +289,11 @@ export default function SettingsPanel({
         </select>
       </label>
 
-      <div>
-        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+      <div role="group" aria-labelledby={apiKeyLabelId}>
+        <span
+          id={apiKeyLabelId}
+          className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
+        >
           {t('settings.apiKey')}
         </span>
         {hasSavedKey ? (
@@ -312,6 +317,7 @@ export default function SettingsPanel({
           <input
             type="password"
             data-testid="settings-api-key-input"
+            aria-labelledby={apiKeyLabelId}
             value={draft.apiKey}
             onChange={(e) => {
               resetTest()
@@ -347,6 +353,12 @@ export default function SettingsPanel({
         <input
           type="text"
           data-testid="settings-base-url-input"
+          aria-describedby={baseUrlHelpId}
+          aria-invalid={
+            testState === 'failure' && testResult && !testResult.ok && testResult.code === 'network'
+              ? true
+              : undefined
+          }
           value={draft.baseUrl}
           onChange={(e) => {
             resetTest()
@@ -355,7 +367,7 @@ export default function SettingsPanel({
           placeholder={provider.defaultBaseUrl}
           className={inputClass}
         />
-        <span className="mt-1 block text-xs text-fg-muted">
+        <span id={baseUrlHelpId} className="mt-1 block text-xs text-fg-muted">
           {t('settings.baseUrlHelperPrefix', { baseUrl: provider.defaultBaseUrl })}
           <code>/openai/v1</code>, <code>/anthropic/v1</code>
           {t('settings.baseUrlHelperOr')}

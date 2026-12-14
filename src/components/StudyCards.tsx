@@ -106,7 +106,6 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
         data-testid="study-card-flip-button"
         data-card-id={card.id}
         onClick={() => setFlipped((current) => !current)}
-        aria-label={t('study.cards.flip')}
         className="flex min-h-[9rem] w-full flex-col items-start gap-2 rounded-xl border border-border bg-surface p-4 text-left shadow-sm transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <span className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
@@ -115,6 +114,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
         <span className="min-w-0 break-words text-sm text-fg">
           {flipped ? card.back : card.front}
         </span>
+        <span className="sr-only">{t('study.cards.flip')}</span>
       </button>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

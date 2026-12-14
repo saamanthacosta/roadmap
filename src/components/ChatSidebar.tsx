@@ -85,6 +85,8 @@ function SidebarBody({
 }: SidebarBodyProps) {
   const { t } = useI18n()
   const listRef = useRef<HTMLUListElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const menuTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const [menuId, setMenuId] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [draftTitle, setDraftTitle] = useState('')
@@ -98,6 +100,54 @@ function SidebarBody({
     setConfirmId(null)
     setRenamingId(null)
   }, [activeId])
+
+  // Opening the menu moves focus into it; the trigger is restored on Escape.
+  useEffect(() => {
+    if (!menuId) return
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+  }, [menuId])
+
+  const closeMenu = (returnFocus = true) => {
+    const id = menuId
+    setMenuId(null)
+    if (returnFocus && id) menuTriggerRefs.current[id]?.focus()
+  }
+
+  const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    )
+    if (items.length === 0) return
+    const index = items.indexOf(document.activeElement as HTMLElement)
+    let next: number | undefined
+    switch (event.key) {
+      case 'ArrowDown':
+        next = (index + 1) % items.length
+        break
+      case 'ArrowUp':
+        next = (index - 1 + items.length) % items.length
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = items.length - 1
+        break
+      case 'Escape':
+        event.preventDefault()
+        event.stopPropagation()
+        closeMenu(true)
+        return
+      case 'Tab':
+        setMenuId(null)
+        return
+      default:
+        return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    items[next]?.focus()
+  }
 
   const beginRename = (session: ChatSession) => {
     setMenuId(null)
@@ -238,7 +288,7 @@ function SidebarBody({
                           type="button"
                           data-testid="sidebar-delete-confirm-button"
                           onClick={() => confirmDelete(session.id)}
-                          className="rounded-md bg-status-danger px-2 py-1 font-medium text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-danger"
+                          className="rounded-md bg-status-danger px-2 py-1 font-medium text-surface-raised hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-danger"
                         >
                           {t('sidebar.delete')}
                         </button>
@@ -248,7 +298,7 @@ function SidebarBody({
                     <div
                       className={`flex items-center gap-1 rounded-lg ${
                         active
-                          ? 'bg-accent/10 text-accent'
+                          ? 'bg-accent/10 text-accent-strong'
                           : 'text-fg-body hover:bg-surface-muted'
                       }`}
                     >
@@ -267,6 +317,9 @@ function SidebarBody({
                         <button
                           type="button"
                           data-testid="sidebar-session-menu-trigger"
+                          ref={(element) => {
+                            menuTriggerRefs.current[session.id] = element
+                          }}
                           aria-label={t('sidebar.sessionMenu')}
                           aria-haspopup="menu"
                           aria-expanded={menuOpen}
@@ -277,9 +330,11 @@ function SidebarBody({
                         </button>
                         {menuOpen && (
                           <div
+                            ref={menuRef}
                             role="menu"
                             data-testid="sidebar-session-menu"
                             aria-label={t('sidebar.sessionMenu')}
+                            onKeyDown={handleMenuKeyDown}
                             className="absolute right-0 top-full z-20 mt-1 min-w-[9rem] overflow-hidden rounded-lg border border-border bg-surface-raised py-1 shadow-lg"
                           >
                             <button

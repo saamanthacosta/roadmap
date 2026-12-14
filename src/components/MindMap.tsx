@@ -29,6 +29,42 @@ interface VisibleNode {
   depth: number
 }
 
+/**
+ * Expand/collapse/leaf marker.
+ *
+ * Drawn as an SVG instead of a text glyph (`▾`/`▸`/`•`) because axe cannot
+ * evaluate the contrast of a text node made only of non-text characters and
+ * reports it as `incomplete`. An aria-hidden icon carries the same meaning
+ * visually while leaving nothing for the contrast rule to guess about.
+ */
+function TreeMarker({ state }: { state: 'open' | 'closed' | 'leaf' }) {
+  if (state === 'leaf') {
+    return (
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex h-3 w-3 shrink-0 items-center justify-center text-fg-muted"
+      >
+        <span className="h-1 w-1 rounded-full bg-current" />
+      </span>
+    )
+  }
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="mt-0.5 h-3 w-3 shrink-0 text-fg-muted"
+    >
+      {state === 'open' ? <path d="m4 6 4 4 4-4" /> : <path d="m6 4 4 4-4 4" />}
+    </svg>
+  )
+}
+
 function allIds(node: MindMapNode, ids: Set<string>): Set<string> {
   ids.add(node.id)
   node.children.forEach((child) => allIds(child, ids))
@@ -186,9 +222,7 @@ export default function MindMap({ mindMap }: MindMapProps) {
               }}
               className="flex w-full min-w-0 items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-sm text-fg-body transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <span aria-hidden="true" className="mt-0.5 w-3 shrink-0 text-xs text-fg-muted">
-                {hasChildren ? (open ? '▾' : '▸') : '•'}
-              </span>
+              <TreeMarker state={!hasChildren ? 'leaf' : open ? 'open' : 'closed'} />
               <span className="min-w-0 break-words">{node.label}</span>
             </button>
           </li>
