@@ -417,7 +417,10 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `pnpm build` | `vite build` | Bundle for production into `dist/` (`pnpm typecheck` verifies types) |
 | `pnpm preview` | `vite preview` | Serve the production build locally for verification |
 | `pnpm typecheck` | `tsc --noEmit` | Type-check every `.ts`/`.tsx` file without emitting |
-| `pnpm test` | `vitest run` | Run the adapter, streaming, roadmap and proxy tests (mocked network or a local HTTP server, no keys) |
+| `pnpm test` | `vitest run` | Run both lanes: the Node logic suites and the jsdom component suites |
+| `pnpm test:unit` | `vitest run --project node` | Run only the Node lane (adapters, streaming, roadmap, study, proxy) |
+| `pnpm test:dom` | `vitest run --project dom` | Run only the jsdom lane (React component smoke tests) |
+| `pnpm test:watch` | `vitest` | Watch mode across both lanes |
 | `pnpm lambda:local` | `node scripts/lambda-local.mjs` | Bundle the proxy handler with esbuild and serve it on `http://localhost:8787` |
 
 ### Verifying the adapters
@@ -426,6 +429,55 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 - **Proxy tests:** `src/lambda/handler.test.ts` runs the real handler against a local HTTP upstream. It proves the first chunk is readable before the upstream finishes, covers all three routes, 401/404/429 paths, CORS preflight, credential stripping and client-disconnect abort — no Lambda runtime or keys required.
 - **Live Anthropic CORS check:** paste an Anthropic key into the settings panel or call the adapter from the dev console at `http://localhost:5173`; a real `/v1/messages` call succeeds only because the adapter sends `anthropic-dangerous-direct-browser-access: true`. Through the proxy, the proxy strips that header and adds the key instead.
 - **Live Ollama check:** run Ollama locally and call the OpenAI-compatible adapter with `baseUrl: 'http://localhost:11434/v1'` and no `apiKey`.
+
+---
+
+## Component tests
+
+Component suites run in a second Vitest project rather than in the existing Node lane. `vitest.config.ts` declares two projects: `node` keeps every pure-logic `.test.ts` file in a plain Node environment, and `dom` runs every `.test.tsx` file in jsdom with `src/test/setup.ts` preloaded. The lanes share one command but stay isolated, so a component test can never slow down or leak state into the adapter/streaming suites.
+
+```bash
+pnpm test        # both lanes
+pnpm test:unit   # node only
+pnpm test:dom    # jsdom + Testing Library only
+```
+
+Each shipped component has one smoke test (`src/components/*.test.tsx`) covering its primary render or interaction. Queries target the `data-testid`/`data-*` contract in [Test selectors](#test-selectors), never translated copy, so EN-US and PT-BR share the same assertions.
+
+### Shared helpers
+
+| File | Responsibility |
+|---|---|
+| `src/test/setup.ts` | Loads `@testing-library/jest-dom`, runs cleanup, clears `localStorage`, restores mocks/timers and resets the document between tests |
+| `src/test/browser-stubs.ts` | Deterministic `matchMedia`, `requestAnimationFrame`, object URL and `<dialog>` stubs; `setSystemDark()` flips the simulated OS preference |
+| `src/test/render.tsx` | `renderWithProviders()` wraps the tree in the real `I18nProvider` and returns a configured `user-event` instance |
+| `src/test/fixtures.ts` | Plain-JSON roadmap, study kit, settings and chat-session fixtures matching the persisted shapes |
+
+`renderWithProviders` selects locale and theme the same way the app does — by seeding storage and the `matchMedia` stub, since there is no theme provider:
+
+```tsx
+import { expect, it, vi } from 'vitest'
+import { renderWithProviders, screen } from '../test/render'
+import StepSizeControl from './StepSizeControl'
+
+it('renders in PT-BR with the dark theme', async () => {
+  const onChange = vi.fn()
+  const { user } = renderWithProviders(
+    <StepSizeControl value="auto" onChange={onChange} />,
+    { locale: 'pt-BR', theme: 'dark' },
+  )
+
+  const compact = screen
+    .getAllByTestId('composer-step-size-option')
+    .find((option) => option.dataset.size === 'compact')
+  if (!compact) throw new Error('compact option not rendered')
+
+  await user.click(compact)
+  expect(onChange).toHaveBeenCalledWith('compact')
+})
+```
+
+Options are `locale` (`en-US` by default), `theme` (`light`/`dark`/`system`), `systemDark` for the `system` preference, and `storage` for any additional `localStorage` keys. Network-dependent components stub `fetch` locally in the test and stream a small SSE response, so the jsdom lane needs no keys or running provider.
 
 ---
 
@@ -486,6 +538,7 @@ Repeated items share one item-level `data-testid` and are distinguished by a sta
 | `data-artifact` | `study-progress-row`, `study-review-item`, `study-review-practice-button` |
 | `data-starter-key` | `node-chat-starter-button` |
 | `data-phase` | `stream-status` |
+| `data-hint` | `turn-error` |
 
 No id or record id contains user text, prompts, answers, API keys, masked key material, translated copy or an index. "Content-free" ids are paired with data attributes so tests never depend on the label.
 
@@ -510,7 +563,7 @@ No id or record id contains user text, prompts, answers, API keys, masked key ma
 | `MindMap` | `mind-map-empty`, `mind-map`, `mind-map-node` + `data-node-id` (`data-tree-node` still drives keyboard traversal) |
 | `CheatSheet` | `cheat-sheet-empty`, `cheat-sheet`, `cheat-sheet-section` (repeated per section; use `nth`) |
 | `StepSizeControl` | `composer-step-size`, `composer-step-size-option` + `data-size` |
-| `TurnNotice` | `turn-warning`, `turn-off-topic`, `turn-error`, `turn-settings-button`, `turn-error-detail` |
+| `TurnNotice` | `turn-warning`, `turn-off-topic`, `turn-error` + `data-hint`, `turn-settings-button`, `turn-error-detail` |
 | `StreamingStatus` | `stream-status` + `data-phase` |
 
 The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventory is the contract it builds on. Update this table when a control is added or renamed.
@@ -531,7 +584,7 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 ├── tailwind.config.ts
 ├── tsconfig.json           # TypeScript config (React 19 + Vite)
 ├── vite.config.ts
-├── vitest.config.ts        # Vitest config for adapters, streaming, roadmap and proxy tests
+├── vitest.config.ts        # Vitest: `node` logic lane + `dom` jsdom component lane
 ├── .env                    # gitignored — Plane MCP credentials
 ├── .env.example            # template for the above, never contains secrets
 ├── mcp/
@@ -543,9 +596,15 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 │   └── README.md           # Deploy prerequisites, secrets, client wiring
 └── src/
     ├── main.tsx            # React root
+    ├── test/               # Shared jsdom helpers (ROADMAP-40)
+    │   ├── setup.ts             # jest-dom, cleanup, storage/mocks/timers reset
+    │   ├── browser-stubs.ts     # matchMedia, rAF, object URL and <dialog> stubs
+    │   ├── render.tsx           # renderWithProviders + user-event + locale/theme seeding
+    │   └── fixtures.ts          # Roadmap, study kit, settings and session fixtures
     ├── index.css           # Tailwind entry, imported by main.tsx
     ├── components/
     │   ├── App.tsx          # Chat shell — sessions, study rail, message list, composer, send handler
+    │   ├── App.test.tsx     # jsdom smoke test for the chat shell
     │   ├── AppHeader.tsx    # Title + language/theme/settings controls + mobile sidebar and study-tools toggles
     │   ├── ChatSidebar.tsx  # Session list; fixed column + native <dialog> mobile drawer
     │   ├── StudyToolsPanel.tsx # Study rail / drawer: five tools, generation, errors, PDF action
