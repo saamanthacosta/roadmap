@@ -10,6 +10,8 @@ dist
 .tmp-validation
 .agents
 .vscode
+coverage
+test-results
 
 # Secrets and local config
 .env

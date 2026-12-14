@@ -17,6 +17,10 @@ export default defineConfig({
   // out of `test-results/a11y/`, where the axe scans (both lanes) persist the
   // JSON that ROADMAP-43 aggregates.
   outputDir: 'test-results/playwright',
+  // `pnpm coverage:e2e` sets COVERAGE=1. The teardown then turns the raw V8
+  // entries written by `e2e/support/coverage.ts` into `coverage/e2e/`.
+  // Unset (every normal run), neither collection nor reporting happens.
+  globalTeardown: process.env.COVERAGE === '1' ? './e2e/support/coverage.ts' : undefined,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   // One retry locally so a failed run always records a trace (`on-first-retry`).

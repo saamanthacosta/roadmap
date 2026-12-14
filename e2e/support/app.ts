@@ -25,6 +25,7 @@ import type { StudyKit } from '../../src/lib/study/types'
 import type { ThemeMode } from '../../src/lib/theme/theme'
 import type { Locale } from '../../src/lib/i18n/locale'
 import { sampleRoadmap } from '../../src/test/fixtures'
+import { coverageEnabled, startPageCoverage, stopPageCoverage } from './coverage'
 import { createMock, type MockServer } from './llm'
 import { seedStorage, type SeedOptions } from './seed'
 
@@ -438,7 +439,31 @@ export class AppDriver {
 }
 
 /** Per-test hermetic mock + app driver. */
-export const test = base.extend<{ mock: MockServer; app: AppDriver }>({
+export const test = base.extend<{
+  mock: MockServer
+  app: AppDriver
+  coverage: void
+}>({
+  /**
+   * Auto fixture: native V8 coverage per page, active only for
+   * `pnpm coverage:e2e` (`COVERAGE=1`). It wraps the test so a failed test
+   * still persists the coverage it produced.
+   */
+  coverage: [
+    async ({ page }, use) => {
+      if (!coverageEnabled()) {
+        await use()
+        return
+      }
+      await startPageCoverage(page)
+      try {
+        await use()
+      } finally {
+        await stopPageCoverage(page)
+      }
+    },
+    { auto: true },
+  ],
   mock: async ({ page, baseURL }, use) => {
     const mock = await createMock(page, baseURL ?? 'http://127.0.0.1:4173')
     await use(mock)

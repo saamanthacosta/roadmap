@@ -427,6 +427,13 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `pnpm test:e2e:ui` | `playwright test --ui` | Playwright UI mode |
 | `pnpm test:e2e:debug` | `playwright test --debug` | Debug the E2E specs with the Playwright inspector |
 | `pnpm test:e2e:headed` | `playwright test --headed` | Run the E2E specs in headed Chromium |
+| `pnpm coverage` | clean → unit → E2E → a11y → summary | Produce every coverage report in one run (see [Coverage reports](#coverage-reports)) |
+| `pnpm coverage:clean` | `node -e …` | Remove `coverage/` and stale `test-results/a11y/` records |
+| `pnpm coverage:unit` | `vitest run --coverage` | Unit coverage + thresholds + the jsdom a11y records |
+| `pnpm coverage:e2e` | `COVERAGE=1 playwright test` | Full Playwright suite with V8 coverage (`COVERAGE` unset disables it) |
+| `pnpm coverage:a11y` | `node scripts/coverage-a11y.mjs` | Aggregate both lanes' a11y JSON and gate at 100% |
+| `pnpm coverage:summary` | `node scripts/coverage-summary.mjs` | Write `coverage/summary.md` and `coverage/index.html` |
+| `pnpm coverage:open` | `node scripts/coverage-summary.mjs --open` | Regenerate the combined report and open it |
 | `pnpm lambda:local` | `node scripts/lambda-local.mjs` | Bundle the proxy handler with esbuild and serve it on `http://localhost:8787` |
 
 ### Verifying the adapters
@@ -521,6 +528,7 @@ pnpm test:e2e:headed                              # watch it run
 | `e2e/support/seed.ts` | Init script that writes locale, theme, settings and sessions to `localStorage` before the bundle boots. It writes once per tab (`window.name`), so reload tests observe what the app itself persisted. Helpers build valid v2 payloads, legacy v1 payloads, corrupt/unknown-version payloads, and a `blockWrites` mode that makes `localStorage.setItem` throw on every document. |
 | `e2e/support/app.ts` | Extended `test`/`expect` with the `mock` and `app` fixtures shared by every spec. `mock` owns the server above and fails on leaked external requests; `app.start(...)` seeds storage, points provider base URLs at the mock server (`/openai/v1`, `/anthropic/v1`, `/compat/v1`) and navigates. Layout-aware helpers (`openSidebar`, `openStudyTools`, `sidebar`, `studyTools`, `download`, …) hide the desktop/mobile split, scoping queries to the visible rail or drawer. |
 | `e2e/support/copy.ts` | Dictionary-backed `en()`/`pt()` helpers importing `en-US.ts`/`pt-BR.ts`, so assertions never hard-code translated text. |
+| `e2e/support/coverage.ts` | Native V8 coverage per page, raw entries under `coverage/.raw/`, and the `globalTeardown` that builds `coverage/e2e/`; inactive unless `COVERAGE=1`. |
 
 ### Coverage
 
@@ -536,6 +544,78 @@ pnpm test:e2e:headed                              # watch it run
 | `errors.spec.ts` | Corrupt/wrong-version/legacy storage payloads and blocked `localStorage.setItem` |
 
 To add a spec, import `{ test, expect, roadmapSession }` from `./support/app`, start via `await app.start(...)` (optionally seeding sessions/settings), queue each expected provider reply on `app.mock` **before** the action that triggers it, and assert through test ids with copy from `./support/copy`.
+
+---
+
+## Coverage reports
+
+One command runs every lane and writes one browsable tree:
+
+```bash
+pnpm coverage        # clean, unit, E2E, a11y, combined summary
+pnpm coverage:open   # regenerate the combined report and open it
+```
+
+`pnpm coverage:clean` first deletes `coverage/` and `test-results/a11y/`, so JSON
+from an older matrix cannot inflate the accessibility denominator. Unit and E2E
+coverage stay **side by side** — they instrument different runtimes (Node/jsdom
+vs. Chromium) and there is no merged percentage.
+
+| Report | Command | Input | Contents |
+|---|---|---|---|
+| `coverage/unit/index.html` | `pnpm coverage:unit` | Vitest `node` + `dom` projects | `src/**/*.{ts,tsx}` coverage with `text`, `html`, `lcov` and `json-summary`; includes `src/lambda/**` because the Node project exercises it |
+| `coverage/e2e/index.html` | `pnpm coverage:e2e` | Playwright (both Chromium projects) | V8 coverage mapped through production source maps to original `src/**` paths |
+| `coverage/a11y/index.html` + `summary.json` | `pnpm coverage:a11y` | `test-results/a11y/*.json` | Both lanes' scans: pass rate, failures by rule, and screens/project/theme/locale |
+| `coverage/summary.md` + `coverage/index.html` | `pnpm coverage:summary` | the three lane reports | Side-by-side metrics, unit threshold gate, E2E unvisited files, a11y pass rate |
+
+`coverage/` is gitignored and excluded from the Docker build context.
+
+### Unit coverage and the threshold ratchet
+
+`vitest.config.ts` sets `test.coverage` to the `v8` provider over
+`src/**/*.{ts,tsx}`, excluding `src/**/*.test.*`, `src/test/**` and
+`src/main.tsx`. A source file with no tests still appears at 0% because the
+include glob lists the whole tree.
+
+Measured baseline at ROADMAP-43 (2026-12-14):
+
+| Metric | Baseline | Threshold |
+|---|---|---|
+| Statements | 82.21% | 82% |
+| Branches | 74.71% | 74% |
+| Functions | 81.26% | 81% |
+| Lines | 84.70% | 84% |
+
+`pnpm coverage:unit` exits non-zero with the failing metric when coverage drops
+below a threshold. These are a ratchet, not a target: after a change raises
+coverage, run `pnpm coverage:unit`, record the new baseline here and raise the
+matching number in `vitest.config.ts` (thresholds are global; do not add
+per-file targets unless a file needs a separate floor).
+
+### E2E coverage
+
+`COVERAGE=1` (only `pnpm coverage:e2e` sets it) makes the auto fixture in
+`e2e/support/app.ts` start precise V8 coverage per page. `e2e/support/coverage.ts`
+keeps the `/assets/*.js` scripts, writes raw entries under `coverage/.raw/`, and
+`playwright.config.ts` registers a `globalTeardown` that builds `coverage/e2e/`
+with `monocart-coverage-reports`. `vite.config.ts` enables `build.sourcemap`, so
+the report shows original `src/**` paths — never `dist/`, `assets/` or hashed
+bundle names.
+
+Files the browser suite never loads are added at 0% and listed separately in the
+combined summary; `src/lambda/**` is excluded because it is server-only (the
+unit lane covers it). With `COVERAGE` unset, `pnpm test`, `pnpm test:e2e` and
+`pnpm test:a11y` behave exactly as before and write no coverage data; Playwright
+`outputDir` stays `test-results/playwright/`, so the a11y JSON survives.
+
+### Accessibility report
+
+`scripts/coverage-a11y.mjs` aggregates every record under `test-results/a11y/`
+(265 at the time of writing: 45 unit + 220 E2E) and exits non-zero unless the
+pass rate is 100%. A failure names the rule, screen, project, theme and locale,
+and the HTML report also links the axe help URL and affected nodes. jsdom
+`color-contrast` results are `incomplete` and documented as non-failures; the
+browser lane gates contrast for real (see [docs/a11y.md](docs/a11y.md)).
 
 ---
 

@@ -18,7 +18,14 @@
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:debug": "playwright test --debug",
     "test:e2e:headed": "playwright test --headed",
-    "lambda:local": "node scripts/lambda-local.mjs"
+    "lambda:local": "node scripts/lambda-local.mjs",
+    "coverage:clean": "node -e \"require('node:fs').rmSync('coverage',{recursive:true,force:true});require('node:fs').rmSync('test-results/a11y',{recursive:true,force:true})\"",
+    "coverage:unit": "vitest run --coverage",
+    "coverage:e2e": "COVERAGE=1 playwright test",
+    "coverage:a11y": "node scripts/coverage-a11y.mjs",
+    "coverage:summary": "node scripts/coverage-summary.mjs",
+    "coverage": "pnpm coverage:clean && pnpm coverage:unit && pnpm coverage:e2e && pnpm coverage:a11y && pnpm coverage:summary",
+    "coverage:open": "node scripts/coverage-summary.mjs --open"
   },
   "dependencies": {
     "html-to-image": "^1.11.13",
@@ -38,10 +45,12 @@
     "@types/react": "^19.2.8",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.7",
+    "@vitest/coverage-v8": "5.0.5",
     "autoprefixer": "^10.6.1",
     "axe-core": "^4.14.1",
     "esbuild": "^0.28.2",
     "jsdom": "^31.1.0",
+    "monocart-coverage-reports": "^3.3.1",
     "postcss": "^8.5.28",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.6.2",
