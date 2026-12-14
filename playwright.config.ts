@@ -13,6 +13,10 @@ import { defineConfig } from '@playwright/test'
  */
 export default defineConfig({
   testDir: 'e2e',
+  // Playwright wipes its output directory on every run. Keep that directory
+  // out of `test-results/a11y/`, where the axe scans (both lanes) persist the
+  // JSON that ROADMAP-43 aggregates.
+  outputDir: 'test-results/playwright',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   // One retry locally so a failed run always records a trace (`on-first-retry`).

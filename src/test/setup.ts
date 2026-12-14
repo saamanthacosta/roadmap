@@ -8,8 +8,13 @@
  */
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach, beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { installBrowserStubs, restoreBrowserStubs } from './browser-stubs'
+import { toHaveNoA11yViolations } from './a11y'
+
+// `await expect(container).toHaveNoA11yViolations({ name: 'screen/state' })`
+// delegates to the same WCAG gate and per-scan JSON writer as the helper.
+expect.extend({ toHaveNoA11yViolations })
 
 beforeEach(() => {
   localStorage.clear()
