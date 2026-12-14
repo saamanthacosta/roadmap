@@ -20,6 +20,8 @@ export default {
         'fg-muted': 'rgb(var(--fg-muted) / <alpha-value>)',
         border: 'rgb(var(--border) / <alpha-value>)',
         accent: 'rgb(var(--accent) / <alpha-value>)',
+        'accent-strong': 'rgb(var(--accent-strong) / <alpha-value>)',
+        'accent-hover': 'rgb(var(--accent-hover) / <alpha-value>)',
         'status-warning': 'rgb(var(--status-warning) / <alpha-value>)',
         'status-info': 'rgb(var(--status-info) / <alpha-value>)',
         'status-success': 'rgb(var(--status-success) / <alpha-value>)',

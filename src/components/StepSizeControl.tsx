@@ -56,7 +56,7 @@ export default function StepSizeControl({ value, onChange, disabled }: StepSizeC
               onClick={() => onChange(size)}
               className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
                 selected
-                  ? 'border-accent bg-accent text-surface'
+                  ? 'border-accent bg-accent text-surface-raised'
                   : 'border-border bg-surface-raised text-fg-body hover:bg-surface-muted'
               } disabled:cursor-not-allowed disabled:opacity-60`}
             >

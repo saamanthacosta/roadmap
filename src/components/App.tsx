@@ -377,7 +377,7 @@ export default function App() {
                 onClick={handleSend}
                 disabled={!canSend}
                 aria-label={t('composer.send')}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-surface transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-fg-muted"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-surface-raised transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-fg-muted"
               >
                 <svg
                   aria-hidden="true"

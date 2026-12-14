@@ -205,7 +205,7 @@ export default function QuestionCards({
             type="button"
             data-testid="question-check-button"
             onClick={check}
-            className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-surface transition-colors hover:bg-accent/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-surface-raised transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t('study.question.check')}
           </button>

@@ -129,7 +129,7 @@ export default function StudyProgressCard({
           type="button"
           data-testid="study-progress-review-button"
           onClick={onReview}
-          className="w-full rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-surface transition-colors hover:bg-accent/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="w-full rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-surface-raised transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           {t('study.review.action', { count: weakCount })}
         </button>

@@ -420,7 +420,7 @@ export default function StudyToolsPanel({
                     onClick={() => selectTool(tool)}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${
                       view === tool
-                        ? 'border-accent bg-accent/10 text-accent'
+                        ? 'border-accent bg-accent/10 text-accent-strong'
                         : 'border-border bg-surface-raised text-fg hover:bg-surface-muted'
                     }`}
                   >
@@ -558,7 +558,7 @@ export default function StudyToolsPanel({
                       type="button"
                       data-testid="study-regenerate-confirm-button"
                       onClick={() => void runGeneration(artifactView)}
-                      className="rounded-md bg-accent px-2 py-1 font-medium text-surface hover:bg-accent/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="rounded-md bg-accent px-2 py-1 font-medium text-surface-raised hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       {t('study.confirmRegenerate')}
                     </button>
