@@ -421,6 +421,10 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `pnpm test:unit` | `vitest run --project node` | Run only the Node lane (adapters, streaming, roadmap, study, proxy) |
 | `pnpm test:dom` | `vitest run --project dom` | Run only the jsdom lane (React component smoke tests) |
 | `pnpm test:watch` | `vitest` | Watch mode across both lanes |
+| `pnpm test:e2e` | `playwright test` | Build, preview and run the hermetic Playwright suite (desktop + mobile Chromium) |
+| `pnpm test:e2e:ui` | `playwright test --ui` | Playwright UI mode |
+| `pnpm test:e2e:debug` | `playwright test --debug` | Debug the E2E specs with the Playwright inspector |
+| `pnpm test:e2e:headed` | `playwright test --headed` | Run the E2E specs in headed Chromium |
 | `pnpm lambda:local` | `node scripts/lambda-local.mjs` | Bundle the proxy handler with esbuild and serve it on `http://localhost:8787` |
 
 ### Verifying the adapters
@@ -478,6 +482,46 @@ it('renders in PT-BR with the dark theme', async () => {
 ```
 
 Options are `locale` (`en-US` by default), `theme` (`light`/`dark`/`system`), `systemDark` for the `system` preference, and `storage` for any additional `localStorage` keys. Network-dependent components stub `fetch` locally in the test and stream a small SSE response, so the jsdom lane needs no keys or running provider.
+
+---
+
+## End-to-end tests
+
+The Playwright suite runs the real production bundle (`vite preview`) in two Chromium projects: `desktop-chromium` (1280×800, fixed sidebar and study rail) and `mobile-chromium` (390×844, native `<dialog>` drawers). It is fully hermetic — no API keys and no external network.
+
+```bash
+pnpm exec playwright install --with-deps chromium  # once, or install just `chromium`
+pnpm test:e2e                                     # build + preview + run both projects
+pnpm test:e2e:ui                                  # Playwright UI mode
+pnpm test:e2e:debug                               # inspector
+pnpm test:e2e:headed                              # watch it run
+```
+
+`playwright.config.ts` starts `pnpm build && pnpm preview --port 4173 --strictPort` as its `webServer`, retries once locally (keeping a trace on first retry; CI retries twice and also writes `playwright-report/`), and stores failure artifacts under `test-results/` — both directories are gitignored.
+
+### How the suite stays hermetic
+
+| File | Responsibility |
+|---|---|
+| `e2e/support/llm.ts` | Worker-local HTTP mock server plus a `page.route('**/*')` guard. The server streams real SSE frames over a socket (Playwright's `route.fulfill` buffers the whole body, so incremental phase/text/abort assertions would be impossible). Every non-local request is recorded and answered with 503, and teardown fails the test if the browser tried to reach an external host. Plans queue per-test replies via `mock.text(...)`, `mock.stream(chunks, { holds })`, `mock.http(status, body)`, `mock.network()`, or `mock.abortMidStream(...)`; named gates pause the stream at a chunk so tests can observe intermediate UI phases or switch sessions mid-stream. |
+| `e2e/support/seed.ts` | Init script that writes locale, theme, settings and sessions to `localStorage` before the bundle boots. It writes once per tab (`window.name`), so reload tests observe what the app itself persisted. Helpers build valid v2 payloads, legacy v1 payloads, corrupt/unknown-version payloads, and a `blockWrites` mode that makes `localStorage.setItem` throw on every document. |
+| `e2e/support/app.ts` | Extended `test`/`expect` with the `mock` and `app` fixtures shared by every spec. `mock` owns the server above and fails on leaked external requests; `app.start(...)` seeds storage, points provider base URLs at the mock server (`/openai/v1`, `/anthropic/v1`, `/compat/v1`) and navigates. Layout-aware helpers (`openSidebar`, `openStudyTools`, `sidebar`, `studyTools`, `download`, …) hide the desktop/mobile split, scoping queries to the visible rail or drawer. |
+| `e2e/support/copy.ts` | Dictionary-backed `en()`/`pt()` helpers importing `en-US.ts`/`pt-BR.ts`, so assertions never hard-code translated text. |
+
+### Coverage
+
+| Spec | Covers |
+|---|---|
+| `first-run.spec.ts` | Fresh storage, incomplete settings gating, first navigation and browser-language detection |
+| `settings.spec.ts` | Provider presets, key/token masking, base URL/model edits, validation testing, save/clear, cross-tab draft behavior |
+| `chat.spec.ts` | Streaming phases, incremental node chat, stop/abort, off-topic and invalid replies, error cards, auto-scroll, composer controls |
+| `roadmap.spec.ts` | Graph rendering, node dialog, prerequisites/resources, raw reply, step-size prompt wiring, export downloads |
+| `sessions.spec.ts` | Draft/listed sessions, switching, rename, confirmed delete, persistence, mid-stream session switch |
+| `study-tools.spec.ts` | All five artifacts, retry/regenerate, progress and review, grading, card flips, interview marks, PDF download |
+| `preferences.spec.ts` | EN-US ↔ PT-BR persistence, theme modes/system, Escape + focus return, mobile drawer scoping |
+| `errors.spec.ts` | Corrupt/wrong-version/legacy storage payloads and blocked `localStorage.setItem` |
+
+To add a spec, import `{ test, expect, roadmapSession }` from `./support/app`, start via `await app.start(...)` (optionally seeding sessions/settings), queue each expected provider reply on `app.mock` **before** the action that triggers it, and assert through test ids with copy from `./support/copy`.
 
 ---
 
@@ -582,9 +626,13 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 ├── pnpm-lock.yaml
 ├── postcss.config.js       # Tailwind + Autoprefixer, loaded by Vite
 ├── tailwind.config.ts
-├── tsconfig.json           # TypeScript config (React 19 + Vite)
+├── tsconfig.json           # TypeScript config (React 19 + Vite, includes e2e/)
 ├── vite.config.ts
 ├── vitest.config.ts        # Vitest: `node` logic lane + `dom` jsdom component lane
+├── playwright.config.ts    # Hermetic Playwright config: desktop + mobile Chromium, webServer
+├── e2e/
+│   ├── support/            # Hermetic mocks, storage seeding, app driver and dictionary copy helpers
+│   └── *.spec.ts           # First-run, settings, chat, roadmap, sessions, study tools, preferences, errors
 ├── .env                    # gitignored — Plane MCP credentials
 ├── .env.example            # template for the above, never contains secrets
 ├── mcp/
@@ -689,6 +737,7 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 - LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Streaming proxy (`src/lambda/`, `scripts/lambda-local.mjs`, `infra/`): transparent OpenAI/Anthropic/compatible SSE pass-through behind a Function URL, proxy-token gate, client credential stripping, CORS on success/error/preflight, upstream abort on client disconnect, chunk-by-chunk streaming tests, local harness and a SAM template. Deploying is a separate step.
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
+- Hermetic Playwright E2E suite (`e2e/`, `playwright.config.ts`, ROADMAP-41): real production build, desktop + mobile Chromium, worker-local SSE mock server, seeded `localStorage`, and coverage of first-run, settings, streaming/abort, roadmap, sessions, study tools, preferences and storage failures — no keys and no external network
 - Container deployment: multi-stage `Dockerfile` (Node 22 → nginx), `nginx.conf` with SPA fallback/caching/gzip/`/healthz`, `docker-compose.yml`, and documented Easypanel steps
 - Plane MCP launcher and documented credentials
 
