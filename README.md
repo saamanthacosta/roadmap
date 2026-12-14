@@ -421,6 +421,8 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `pnpm test:unit` | `vitest run --project node` | Run only the Node lane (adapters, streaming, roadmap, study, proxy) |
 | `pnpm test:dom` | `vitest run --project dom` | Run only the jsdom lane (React component smoke tests) |
 | `pnpm test:watch` | `vitest` | Watch mode across both lanes |
+| `pnpm test:a11y:unit` | `vitest run --project dom` | Run the jsdom axe gate (45 scans; contrast is recorded as `incomplete`) |
+| `pnpm test:a11y` | unit lane + `playwright test e2e/a11y*.spec.ts` | Run the full WCAG A/AA gate in jsdom and both Chromium projects |
 | `pnpm test:e2e` | `playwright test` | Build, preview and run the hermetic Playwright suite (desktop + mobile Chromium) |
 | `pnpm test:e2e:ui` | `playwright test --ui` | Playwright UI mode |
 | `pnpm test:e2e:debug` | `playwright test --debug` | Debug the E2E specs with the Playwright inspector |
@@ -448,6 +450,17 @@ pnpm test:dom    # jsdom + Testing Library only
 
 Each shipped component has one smoke test (`src/components/*.test.tsx`) covering its primary render or interaction. Queries target the `data-testid`/`data-*` contract in [Test selectors](#test-selectors), never translated copy, so EN-US and PT-BR share the same assertions.
 
+### Accessibility gate
+
+The `dom` lane also runs an axe-core scan for every user-visible state (`src/test/a11y.ts`): any WCAG 2.0/2.1/2.2 A or AA violation fails the suite. jsdom has no layout, so `color-contrast` comes back `incomplete` there — contrast is asserted in the browser lane (`e2e/support/a11y.ts`), which scans light/dark × EN/PT-BR in desktop and phone Chromium, fails when a real-browser contrast sample is still `incomplete`, and adds keyboard/focus checks. One command proves both:
+
+```bash
+pnpm test:a11y       # jsdom scans + e2e/a11y.spec.ts + e2e/a11y-keyboard.spec.ts
+pnpm test:a11y:unit  # jsdom lane only
+```
+
+Each scan writes a JSON record under `test-results/a11y/`; Playwright's own failure artifacts go to `test-results/playwright/`, so the unit records survive the browser half of `pnpm test:a11y`. See [docs/a11y.md](docs/a11y.md) for the rule set, the jsdom limitation and the component fixes this gate drove, and [docs/a11y-matrix.md](docs/a11y-matrix.md) for the row-by-row coverage table.
+
 ### Shared helpers
 
 | File | Responsibility |
@@ -456,6 +469,7 @@ Each shipped component has one smoke test (`src/components/*.test.tsx`) covering
 | `src/test/browser-stubs.ts` | Deterministic `matchMedia`, `requestAnimationFrame`, object URL and `<dialog>` stubs; `setSystemDark()` flips the simulated OS preference |
 | `src/test/render.tsx` | `renderWithProviders()` wraps the tree in the real `I18nProvider` and returns a configured `user-event` instance |
 | `src/test/fixtures.ts` | Plain-JSON roadmap, study kit, settings and chat-session fixtures matching the persisted shapes |
+| `src/test/a11y.ts` | axe-core WCAG A/AA gate and the per-scan JSON writer used by `pnpm test:a11y:unit` |
 
 `renderWithProviders` selects locale and theme the same way the app does — by seeding storage and the `matchMedia` stub, since there is no theme provider:
 
@@ -497,7 +511,7 @@ pnpm test:e2e:debug                               # inspector
 pnpm test:e2e:headed                              # watch it run
 ```
 
-`playwright.config.ts` starts `pnpm build && pnpm preview --port 4173 --strictPort` as its `webServer`, retries once locally (keeping a trace on first retry; CI retries twice and also writes `playwright-report/`), and stores failure artifacts under `test-results/` — both directories are gitignored.
+`playwright.config.ts` starts `pnpm build && pnpm preview --port 4173 --strictPort` as its `webServer`, retries once locally (keeping a trace on first retry; CI retries twice and also writes `playwright-report/`), and stores failure artifacts under `test-results/playwright/` — Playwright clears that directory on every run, so the axe JSON files under `test-results/a11y/` survive and can be aggregated. Both directories are gitignored.
 
 ### How the suite stays hermetic
 
@@ -632,7 +646,10 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 ├── playwright.config.ts    # Hermetic Playwright config: desktop + mobile Chromium, webServer
 ├── e2e/
 │   ├── support/            # Hermetic mocks, storage seeding, app driver and dictionary copy helpers
-│   └── *.spec.ts           # First-run, settings, chat, roadmap, sessions, study tools, preferences, errors
+│   └── *.spec.ts           # First-run, settings, chat, roadmap, sessions, study tools, preferences, errors, a11y
+├── docs/
+│   ├── a11y.md             # WCAG gate: lanes, rule set, jsdom contrast caveat, component fixes
+│   └── a11y-matrix.md      # Row-by-row unit and browser scan matrix
 ├── .env                    # gitignored — Plane MCP credentials
 ├── .env.example            # template for the above, never contains secrets
 ├── mcp/
