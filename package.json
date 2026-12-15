@@ -2,6 +2,7 @@
   "name": "adb37ca-6576-48c8-8bfe-0324f7ad5224",
   "version": "1.0.0",
   "private": true,
+  "packageManager": "pnpm@10.26.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

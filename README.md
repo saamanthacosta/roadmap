@@ -1,5 +1,7 @@
 # Study Roadmap Generator
 
+[![CI](https://github.com/saamanthacosta/roadmap/actions/workflows/ci.yml/badge.svg)](https://github.com/saamanthacosta/roadmap/actions/workflows/ci.yml)
+
 A chat interface where you describe a study topic and an LLM returns a roadmap you can explore as an interactive graph.
 
 **Status: the chat UI streams real replies from OpenAI, Anthropic and any OpenAI-compatible endpoint, validates each completed reply against the roadmap JSON contract, and renders valid replies as an interactive graph with clickable study cards.** The composer can send, stream token-by-token and abort; a reply that does not validate stays readable as text with a plain-language fallback notice. The same adapters can also run through an optional Lambda streaming proxy, which keeps provider keys server-side and gives the browser only a revocable token. See [Status & Roadmap](#status--roadmap) for exactly what works today.
@@ -11,6 +13,7 @@ A chat interface where you describe a study topic and an LLM returns a roadmap y
 | **LLM access** | Browser → provider directly, or browser → Lambda Function URL proxy → provider; SSE in both cases |
 | **Backend** | Optional: SAM-deployed Lambda Function URL proxy (`infra/`, ROADMAP-4). No persistence and no API Gateway |
 | **Deployment** | Multi-stage Dockerfile → nginx static image; runs on Easypanel or any Docker host |
+| **CI** | GitHub Actions gates every push and PR: typecheck, unit + E2E coverage, 100% accessibility ([details](#continuous-integration)) |
 
 ---
 
@@ -619,6 +622,58 @@ browser lane gates contrast for real (see [docs/a11y.md](docs/a11y.md)).
 
 ---
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It pins Node 22 and resolves pnpm through Corepack from the `packageManager` field in `package.json` (`pnpm@10.26.0`), so no version is passed by hand. It needs no secrets: every provider request is intercepted by `e2e/support/llm.ts`, so fork PRs run exactly like branches. A new push cancels the superseded run (`concurrency` with `cancel-in-progress`).
+
+| Job | What it runs | Fails when |
+|---|---|---|
+| `typecheck-unit` | `pnpm typecheck`, then `pnpm coverage:unit` (both Vitest projects) | a type error (before any test runs), a failing suite, or unit coverage below the `vitest.config.ts` thresholds — the failing metric and threshold are printed |
+| `e2e` | `pnpm coverage:e2e` — the whole hermetic Playwright suite with V8 coverage | a browser test still fails after the CI retries |
+| `a11y` | `pnpm test:a11y`, then `pnpm coverage:a11y` | any scan below 100%; the aggregate report names the rule, screen, project, theme and locale |
+| `report` | `pnpm coverage:summary` after the three jobs, plus the PR comment | never — it runs with `if: always()` so a red gate still publishes whatever reports exist |
+
+**Required checks for branch protection:** `typecheck-unit`, `e2e`, `a11y` (the job names above). `report` is informational and does not need to be required.
+
+### Artifacts and retention
+
+Every artifact is kept for 14 days.
+
+| Artifact | Produced by | Contents |
+|---|---|---|
+| `coverage-unit` | `typecheck-unit` | `coverage/unit` (text, HTML, lcov, json-summary) |
+| `coverage-e2e` | `e2e` | `coverage/e2e` |
+| `coverage-a11y` | `a11y` | `coverage/a11y` (`index.html` + `summary.json`) |
+| `a11y-records` | `a11y` | `test-results/a11y/*.json` — the raw per-scan records |
+| `playwright-report` | `e2e` | the HTML report, including retry-passed tests |
+| `playwright-results` | `e2e`, only on failure | `test-results/playwright` — traces, screenshots, video |
+| `coverage-summary` | `report` | `coverage/summary.md` + `coverage/index.html` |
+
+The `report` job appends `coverage/summary.md` to the run summary — unit %, E2E %, and the accessibility pass rate with the explicit 100% requirement — and, for same-repository PRs, updates a single rolling PR comment (`gh pr comment --edit-last --create-if-none`). Fork PRs get no comment because their token is read-only.
+
+### Retries and timeouts
+
+`playwright.config.ts` already defines the CI policy: 1 retry locally, 2 in CI, `forbidOnly` on, 2 workers, a trace on the first retry, a screenshot on failure and video for failed tests. A retry-passed test stays visible in the HTML report, so flakiness is never hidden. The workflow adds bounded timeouts (20 min unit, 45 min E2E and a11y, 10 min report).
+
+### Reproducing a red gate locally
+
+Run the same commands in the same order:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm typecheck          # typecheck-unit
+pnpm coverage:unit      # typecheck-unit: both lanes, thresholds + jsdom a11y records
+pnpm exec playwright install --with-deps chromium   # once, for the browser lanes
+pnpm coverage:e2e       # e2e: full suite, coverage, CI retries
+pnpm test:a11y          # a11y: jsdom + e2e/a11y*.spec.ts
+pnpm coverage:a11y      # a11y: exits non-zero below 100%
+pnpm coverage:summary   # report: writes coverage/summary.md + coverage/index.html
+```
+
+`pnpm coverage` chains the coverage lanes in one go. `pnpm coverage:clean` first removes stale reports and `test-results/a11y` records, so a local matrix from an earlier run cannot inflate the denominator.
+
+---
+
 ## Test selectors
 
 Browser and component tests target stable `data-testid` values instead of translated copy, localized `aria-label` text or Tailwind classes. The app ships in EN-US and PT-BR and many controls are icon-only, so text and CSS selectors are unstable; every interactive or state-bearing element therefore carries an id.
@@ -724,6 +779,8 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 ├── vite.config.ts
 ├── vitest.config.ts        # Vitest: `node` logic lane + `dom` jsdom component lane
 ├── playwright.config.ts    # Hermetic Playwright config: desktop + mobile Chromium, webServer
+├── .github/
+│   └── workflows/ci.yml    # CI gates: typecheck, unit + E2E coverage, 100% a11y, report
 ├── e2e/
 │   ├── support/            # Hermetic mocks, storage seeding, app driver and dictionary copy helpers
 │   └── *.spec.ts           # First-run, settings, chat, roadmap, sessions, study tools, preferences, errors, a11y
@@ -735,7 +792,9 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 ├── mcp/
 │   └── plane-mcp.sh        # Plane MCP server launcher
 ├── scripts/
-│   └── lambda-local.mjs    # esbuild + local HTTP harness for the streaming proxy
+│   ├── lambda-local.mjs    # esbuild + local HTTP harness for the streaming proxy
+│   ├── coverage-a11y.mjs   # aggregate both lanes' a11y records and gate at 100%
+│   └── coverage-summary.mjs # combined coverage/summary.md + coverage/index.html
 ├── infra/
 │   ├── template.yaml       # SAM: Node 22 Function URL with RESPONSE_STREAM
 │   └── README.md           # Deploy prerequisites, secrets, client wiring
