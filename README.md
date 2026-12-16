@@ -12,7 +12,7 @@ A chat interface where you describe a study topic and an LLM returns a roadmap y
 | **Package manager** | pnpm |
 | **LLM access** | Browser → provider directly, or browser → Lambda Function URL proxy → provider; SSE in both cases |
 | **Backend** | Optional: SAM-deployed Lambda Function URL proxy (`infra/`, ROADMAP-4). No persistence and no API Gateway |
-| **Deployment** | Multi-stage Dockerfile → nginx static image; runs on Easypanel or any Docker host |
+| **Deployment** | Multi-stage Dockerfile → nginx static image (Easypanel or any Docker host), plus GitHub Actions → GitHub Pages on every green push to `main` ([details](#github-pages-deployment)) |
 | **CI** | GitHub Actions gates every push and PR: typecheck, unit + E2E coverage, 100% accessibility ([details](#continuous-integration)) |
 
 ---
@@ -674,6 +674,29 @@ pnpm coverage:summary   # report: writes coverage/summary.md + coverage/index.ht
 
 ---
 
+## GitHub Pages deployment
+
+Every green push to `main` publishes the built SPA to **https://saamanthacosta.github.io/roadmap/** through `.github/workflows/deploy.yml`.
+
+**One-time repository setup:** open **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**. The workflow uses the official `actions/configure-pages`, `actions/upload-pages-artifact` (on `dist/`) and `actions/deploy-pages` actions; if the Pages source is not set to GitHub Actions, the deploy step fails with a clear error instead of publishing. The deployment URL is exposed on the `github-pages` environment and written to the run summary.
+
+**Triggers and gates:**
+
+- `workflow_run` on **CI** completion — the deploy job runs only when the CI run for a `push` to `main` concluded `success`, and checks out that run's `workflow_run.head_sha`. A red `typecheck-unit`, `e2e` or `a11y` gate leaves CI unsuccessful, so no deploy runs and the previous deployment stays live.
+- `workflow_dispatch` on `main` — rebuilds and deploys the current `main` commit without a new push.
+- Pull requests and feature-branch pushes run CI only; `deploy.yml` is never triggered for their PR runs and fork PRs cannot satisfy the push-to-`main` guard.
+- Deployments share one `pages` concurrency group with `cancel-in-progress: false`, so overlapping runs serialize and an older run cannot overwrite a newer deployment. `ci.yml` keeps its own per-ref `cancel-in-progress: true` behavior.
+
+**Base path and overrides:** the Vite build reads `BASE_PATH` (`vite.config.ts` → `src/lib/build/base-path.ts`), which is normalized to leading/trailing slashes and defaults to `/` for local dev, preview, Playwright and Docker. The deploy workflow sets it from the repository variable `PAGES_BASE_PATH`, defaulting to `/roadmap/` when unset or malformed. To serve a user site, organization root or custom domain, set `PAGES_BASE_PATH=/` (or another subpath such as `/my-app/`). The deploy build verifies `dist/index.html` references `<base>assets/` before uploading.
+
+**Source maps:** local and CI coverage builds keep `build.sourcemap` enabled so the E2E report maps the served bundle back to `src/**`. The deploy build sets `SOURCE_MAP=false`, and the workflow fails if any `.map` file appears in `dist/`.
+
+**Artifact and routing:** `public/.nojekyll` is copied into `dist/` (and checked by the workflow) so GitHub Pages serves the Vite output verbatim without Jekyll processing. The app has no client-side routes today, so no SPA `404.html` fallback is needed; if routing is added later, ship a `404.html` copy of `index.html`.
+
+The existing Docker/nginx deployment is unchanged and remains available for Easypanel or any Docker host.
+
+---
+
 ## Test selectors
 
 Browser and component tests target stable `data-testid` values instead of translated copy, localized `aria-label` text or Tailwind classes. The app ships in EN-US and PT-BR and many controls are icon-only, so text and CSS selectors are unstable; every interactive or state-bearing element therefore carries an id.
@@ -780,7 +803,11 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 ├── vitest.config.ts        # Vitest: `node` logic lane + `dom` jsdom component lane
 ├── playwright.config.ts    # Hermetic Playwright config: desktop + mobile Chromium, webServer
 ├── .github/
-│   └── workflows/ci.yml    # CI gates: typecheck, unit + E2E coverage, 100% a11y, report
+│   └── workflows/
+│       ├── ci.yml          # CI gates: typecheck, unit + E2E coverage, 100% a11y, report
+│       └── deploy.yml      # GitHub Pages deploy after green main CI or workflow_dispatch
+├── public/
+│   └── .nojekyll           # Copied into dist/ so Pages serves the artifact verbatim
 ├── e2e/
 │   ├── support/            # Hermetic mocks, storage seeding, app driver and dictionary copy helpers
 │   └── *.spec.ts           # First-run, settings, chat, roadmap, sessions, study tools, preferences, errors, a11y
@@ -895,6 +922,7 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
 - Hermetic Playwright E2E suite (`e2e/`, `playwright.config.ts`, ROADMAP-41): real production build, desktop + mobile Chromium, worker-local SSE mock server, seeded `localStorage`, and coverage of first-run, settings, streaming/abort, roadmap, sessions, study tools, preferences and storage failures — no keys and no external network
 - Container deployment: multi-stage `Dockerfile` (Node 22 → nginx), `nginx.conf` with SPA fallback/caching/gzip/`/healthz`, `docker-compose.yml`, and documented Easypanel steps
+- GitHub Pages deployment (`.github/workflows/deploy.yml`, `vite.config.ts`, `public/.nojekyll`): CI-gated deploy on green `main` pushes plus `workflow_dispatch`, serialized `pages` concurrency, configurable `PAGES_BASE_PATH` (default `/roadmap/`), and source maps disabled for the published artifact
 - Plane MCP launcher and documented credentials
 
 ### Planned — in execution order

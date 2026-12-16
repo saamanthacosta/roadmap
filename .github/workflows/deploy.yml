@@ -1,0 +1,137 @@
+name: Deploy to GitHub Pages
+
+# Publishing is coupled to CI: a successful push-to-main CI run on `main`
+# triggers this workflow for that exact commit. Manual `workflow_dispatch`
+# redeploys the current `main` commit. Pull requests and feature branches never
+# reach the deploy job.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+# Least privilege: only the deploy job receives Pages and OIDC permissions.
+permissions:
+  contents: read
+
+# One Pages deployment at a time, never cancel an in-flight deploy so an older
+# run cannot overwrite a newer one. CI keeps its own per-ref cancellation.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CI: 'true'
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: deploy
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the deployed commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.event.workflow_run.head_sha }}
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Resolve pnpm from the packageManager pin
+        id: pnpm
+        run: |
+          expected="pnpm@$(node -p 'require("./package.json").packageManager.split("@")[1]')"
+          actual="pnpm@$(pnpm --version)"
+          echo "Using $actual (pinned: $expected)"
+          test "$expected" = "$actual"
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Repository variable `PAGES_BASE_PATH` overrides the subpath (e.g. `/`
+      # for a custom domain or user site). Unset or malformed values fall back
+      # to the project Pages subpath `/roadmap/`.
+      - name: Resolve the Pages base path
+        id: base
+        env:
+          PAGES_BASE_PATH: ${{ vars.PAGES_BASE_PATH }}
+        run: |
+          raw="${PAGES_BASE_PATH:-}"
+          raw="$(printf '%s' "$raw" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [[ -z "$raw" || "$raw" != /* || "$raw" == //* || "$raw" == *"?"* || "$raw" == *"#"* || "$raw" =~ [[:space:]\\] || "$raw" =~ (^|/)\.\.(/|$) ]]; then
+            base="/roadmap/"
+          else
+            raw="$(printf '%s' "$raw" | sed 's#//*#/#g')"
+            base="/${raw#/}"
+            base="${base%/}/"
+          fi
+          echo "Using base path: $base"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Build for GitHub Pages
+        env:
+          BASE_PATH: ${{ steps.base.outputs.base }}
+          SOURCE_MAP: 'false'
+        run: pnpm build
+
+      - name: Verify the Pages artifact
+        env:
+          BASE_PATH: ${{ steps.base.outputs.base }}
+        run: |
+          test -f dist/.nojekyll
+          if ! grep -Fq "${BASE_PATH}assets/" dist/index.html; then
+            echo "dist/index.html does not reference ${BASE_PATH}assets/" >&2
+            exit 1
+          fi
+          if find dist -name '*.map' -print -quit | grep -q .; then
+            echo "The Pages artifact must not publish source maps (.map files)" >&2
+            exit 1
+          fi
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+      - name: Report the deployment URL
+        run: |
+          echo "### GitHub Pages deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
