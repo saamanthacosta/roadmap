@@ -20,7 +20,7 @@ export const focusRingTokenClass = focusRingClass
 /** Text presets for `BaseTypography`. */
 export const typographyVariants = {
   appTitle: 'min-w-0 truncate text-lg font-bold text-fg sm:text-2xl',
-  dialogTitle: 'text-lg font-semibold text-fg',
+  dialogTitle: 'line-clamp-2 break-words text-lg font-semibold text-fg',
   heading: 'text-base font-semibold text-fg',
   titleSm: 'text-sm font-semibold text-fg',
   overline: 'text-xs font-semibold uppercase tracking-wide text-fg-muted',
@@ -65,10 +65,10 @@ export const buttonVariants = {
 export type ButtonVariant = keyof typeof buttonVariants
 
 export const buttonSizes = {
-  xs: 'inline-flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs',
-  sm: 'inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs',
-  md: 'inline-flex items-center justify-center gap-1.5 rounded px-4 py-2 text-sm',
-  lg: 'inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm',
+  xs: 'touch-target inline-flex items-center justify-center gap-1 rounded-md px-2 py-1 text-xs',
+  sm: 'touch-target inline-flex items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs',
+  md: 'touch-target inline-flex items-center justify-center gap-1.5 rounded px-4 py-2 text-sm',
+  lg: 'touch-target inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm',
   none: '',
 } as const
 
@@ -92,8 +92,8 @@ export const iconButtonVariants = {
 export type IconButtonVariant = keyof typeof iconButtonVariants
 
 export const iconButtonSizes = {
-  sm: 'h-8 w-8',
-  md: 'h-9 w-9',
+  sm: 'touch-target h-8 w-8',
+  md: 'touch-target h-9 w-9',
   lg: 'h-11 w-11',
 } as const
 
@@ -111,8 +111,8 @@ export const iconButtonBaseClass =
 
 /** Shared field styling for inputs/selects/textareas. */
 export const inputSizes = {
-  sm: 'w-full rounded-md border border-border bg-surface-raised px-2 py-1.5 text-sm text-fg placeholder:text-fg-muted dark:bg-surface',
-  md: 'w-full rounded border border-border bg-surface-raised px-3 py-2 text-sm text-fg placeholder:text-fg-muted dark:bg-surface',
+  sm: 'touch-target w-full rounded-md border border-border bg-surface-raised px-2 py-1.5 text-sm text-fg placeholder:text-fg-muted dark:bg-surface',
+  md: 'touch-target w-full rounded border border-border bg-surface-raised px-3 py-2 text-sm text-fg placeholder:text-fg-muted dark:bg-surface',
 } as const
 
 export type InputSize = keyof typeof inputSizes
@@ -130,7 +130,7 @@ export const textareaVariants = {
   default:
     'w-full rounded border border-border bg-surface-raised px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 dark:bg-surface',
   composer:
-    'w-full min-w-0 resize-none break-words bg-transparent px-2 py-2.5 text-sm leading-5 text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed disabled:opacity-60',
+    'touch-target w-full min-w-0 resize-none break-words bg-transparent px-2 py-2.5 text-sm leading-5 text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed disabled:opacity-60',
   plain: '',
 } as const
 
@@ -138,9 +138,9 @@ export type TextareaVariant = keyof typeof textareaVariants
 
 export const labelClass = 'mb-1 block text-sm font-medium text-fg-body'
 
-export const helperTextClass = 'mt-1 block text-xs text-fg-muted'
+export const helperTextClass = 'mt-1 block break-words text-xs text-fg-muted'
 
-export const errorTextClass = 'mt-1 block text-xs text-status-danger'
+export const errorTextClass = 'mt-1 block break-words text-xs text-status-danger'
 
 /** Variants for `BaseNotice`. */
 export const noticeVariants = {
@@ -185,8 +185,8 @@ export const listboxOptionClass = (selected: boolean): string =>
       : 'text-fg-body hover:bg-surface-muted',
   )
 
-/** 44px touch-target sizing for menu items and compact controls. */
-export const touchTargetClass = 'min-h-11 min-w-11'
+/** 44px touch-target sizing for compact controls on touch layouts. */
+export const touchTargetClass = 'touch-target'
 
 /** Token-based element styles for `BaseMarkdown`. */
 export const markdownClasses = {

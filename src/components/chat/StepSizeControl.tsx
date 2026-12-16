@@ -39,7 +39,7 @@ export default function StepSizeControl({ value, onChange, disabled }: StepSizeC
       role="group"
       aria-label={t('composer.stepSizeAria', { min: current.min, max: current.max })}
       data-testid="composer-step-size"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1"
+      className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
     >
       <BaseTypography as="span" variant="caption" className="font-medium">
         {t('composer.stepSize')}
@@ -59,7 +59,7 @@ export default function StepSizeControl({ value, onChange, disabled }: StepSizeC
               aria-pressed={selected}
               disabled={disabled}
               onClick={() => onChange(size)}
-              className="rounded-full px-2.5 py-1 text-xs"
+              className="touch-target rounded-full px-2.5 py-1 text-center text-xs"
             >
               {t(LABEL_KEYS[size], { min: range.min, max: range.max })}
             </BaseButton>

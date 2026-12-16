@@ -128,7 +128,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
       </BaseButton>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           <BaseButton
             type="button"
             variant="outline"
@@ -153,7 +153,7 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
           </BaseButton>
         </div>
 
-        <div className="flex gap-1" role="group" aria-label={t('study.cards.progress', {
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t('study.cards.progress', {
           current: Math.min(index, safeOrder.length - 1) + 1,
           total: safeOrder.length,
         })}>

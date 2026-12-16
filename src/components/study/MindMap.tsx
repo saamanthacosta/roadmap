@@ -43,7 +43,7 @@ function TreeMarker({ state }: { state: 'open' | 'closed' | 'leaf' }) {
     return (
       <span
         aria-hidden="true"
-        className="mt-0.5 flex h-3 w-3 shrink-0 items-center justify-center text-fg-muted"
+        className="flex h-3 w-3 shrink-0 items-center justify-center text-fg-muted"
       >
         <span className="h-1 w-1 rounded-full bg-current" />
       </span>
@@ -59,7 +59,7 @@ function TreeMarker({ state }: { state: 'open' | 'closed' | 'leaf' }) {
       strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="mt-0.5 h-3 w-3 shrink-0 text-fg-muted"
+      className="h-3 w-3 shrink-0 text-fg-muted"
     >
       {state === 'open' ? <path d="m4 6 4 4 4-4" /> : <path d="m6 4 4 4-4 4" />}
     </svg>
@@ -232,7 +232,7 @@ export default function MindMap({ mindMap }: MindMapProps) {
               onClick={() => {
                 if (hasChildren) toggle(node.id)
               }}
-              className="flex w-full min-w-0 items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-sm !font-normal text-fg-body transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="touch-target flex w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-sm !font-normal text-fg-body transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <TreeMarker state={!hasChildren ? 'leaf' : open ? 'open' : 'closed'} />
               <span className="min-w-0 break-words">{node.label}</span>

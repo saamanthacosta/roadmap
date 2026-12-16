@@ -37,7 +37,9 @@ describe('BaseDialog', () => {
     expect(screen.getByText('Dialog body')).toBeInTheDocument()
     expect(dialog.getAttribute('aria-labelledby')).toBeTruthy()
     expect(dialog.getAttribute('aria-describedby')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Close settings' })).toBeInTheDocument()
+    const close = screen.getByRole('button', { name: 'Close settings' })
+    expect(close).toBeInTheDocument()
+    expect(close.className).toContain('touch-target')
   })
 
   it('supports left, right and bottom drawer sides below the breakpoint', () => {
@@ -54,6 +56,9 @@ describe('BaseDialog', () => {
     expect(dialog.className).toContain('left-0')
     expect(dialog.className).toContain('right-auto')
     expect(dialog.className).toContain('h-full')
+    expect(dialog.className).toContain('safe-top')
+    expect(dialog.className).toContain('safe-bottom')
+    expect(dialog.className).toContain('safe-left')
 
     rerender(
       <BaseDialog open onClose={vi.fn()} side="right" data-testid="dialog">
@@ -64,6 +69,7 @@ describe('BaseDialog', () => {
     expect(dialog).toHaveAttribute('data-side', 'right')
     expect(dialog.className).toContain('right-0')
     expect(dialog.className).toContain('left-auto')
+    expect(dialog.className).toContain('safe-right')
 
     rerender(
       <BaseDialog open onClose={vi.fn()} side="bottom" data-testid="dialog">
@@ -75,6 +81,8 @@ describe('BaseDialog', () => {
     expect(dialog.className).toContain('bottom-0')
     expect(dialog.className).toContain('top-auto')
     expect(dialog.className).toContain('rounded-t-xl')
+    expect(dialog.className).toContain('safe-x')
+    expect(dialog.className).toContain('safe-bottom')
   })
 
   it('reacts to viewport resize across the breakpoint while open', () => {

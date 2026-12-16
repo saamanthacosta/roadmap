@@ -175,12 +175,12 @@ export default function RoadmapNodeChat({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid="node-chat">
-      <div className="shrink-0 px-4 pt-4">
-        <BaseTypography as="h3" variant="titleSm">
+    <div className="flex h-full min-h-0 min-w-0 flex-col" data-testid="node-chat">
+      <div className="min-w-0 shrink-0 px-4 pt-4">
+        <BaseTypography as="h3" variant="titleSm" className="break-words">
           {t('nodeChat.title')}
         </BaseTypography>
-        <BaseTypography as="p" variant="caption" className="mt-1">
+        <BaseTypography as="p" variant="caption" className="mt-1 break-words">
           {t('nodeChat.intro')}
         </BaseTypography>
       </div>
@@ -204,7 +204,7 @@ export default function RoadmapNodeChat({
                   data-testid="node-chat-starter-button"
                   data-starter-key={key}
                   onClick={() => chooseStarter(prompt)}
-                  className="rounded-md border border-border bg-surface-muted px-3 py-2 text-left text-sm !font-normal text-fg-body transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="touch-target w-full break-words rounded-md border border-border bg-surface-muted px-3 py-2 text-left text-sm !font-normal text-fg-body transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   {prompt}
                 </BaseButton>
@@ -231,7 +231,7 @@ export default function RoadmapNodeChat({
                   className={
                     isUser
                       ? 'max-w-[85%] whitespace-pre-wrap break-words rounded-lg bg-accent/10 px-3 py-2 text-sm text-fg'
-                      : 'w-full rounded-lg bg-surface-muted px-3 py-2 text-sm text-fg-body'
+                      : 'w-full min-w-0 break-words rounded-lg bg-surface-muted px-3 py-2 text-sm text-fg-body'
                   }
                 >
                   {streamStatus === 'error' ? (
@@ -273,8 +273,8 @@ export default function RoadmapNodeChat({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-border p-3">
-        <div className="flex items-end gap-2 rounded-xl border border-border bg-surface-raised p-2 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent">
+      <div className="min-w-0 shrink-0 border-t border-border p-3">
+        <div className="flex min-w-0 items-end gap-2 rounded-xl border border-border bg-surface-raised p-2 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent">
           <BaseTextarea
             ref={composerRef}
             rows={1}
@@ -293,12 +293,12 @@ export default function RoadmapNodeChat({
               type="button"
               variant="secondary"
               shape="circle"
-              size="md"
+              size="lg"
               data-testid="node-chat-stop-button"
               onClick={stop}
               aria-label={t('nodeChat.stop')}
             >
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
                 <rect x="6" y="6" width="12" height="12" rx="2" />
               </svg>
             </BaseIconButton>
@@ -307,13 +307,13 @@ export default function RoadmapNodeChat({
               type="button"
               variant="primary"
               shape="circle"
-              size="md"
+              size="lg"
               data-testid="node-chat-send-button"
               onClick={handleSend}
               disabled={!canSend}
               aria-label={t('nodeChat.send')}
             >
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
                 <path d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z" />
               </svg>
             </BaseIconButton>
@@ -333,7 +333,7 @@ export default function RoadmapNodeChat({
               size="none"
               data-testid="node-chat-settings-button"
               onClick={onOpenSettings}
-              className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
+              className="touch-target inline-flex items-center font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
             >
               {t('composer.unconfiguredSettings')}
             </BaseButton>{' '}

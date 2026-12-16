@@ -138,7 +138,7 @@ export default function StudyProgressCard({
           size="none"
           data-testid="study-progress-review-button"
           onClick={onReview}
-          className="w-full rounded-md px-2.5 py-1.5 text-xs"
+          className="touch-target inline-flex w-full items-center justify-center rounded-md px-2.5 py-1.5 text-xs"
         >
           {t('study.review.action', { count: weakCount })}
         </BaseButton>

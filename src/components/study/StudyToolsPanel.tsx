@@ -403,7 +403,7 @@ export default function StudyToolsPanel({
                 size="none"
                 data-testid="study-settings-button"
                 onClick={onOpenSettings}
-                className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
+                className="touch-target inline-flex items-center font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
               >
                 {t('study.openSettings')}
               </BaseButton>
@@ -481,7 +481,7 @@ export default function StudyToolsPanel({
               variant="plain"
               role="status"
               data-testid="study-pdf-success"
-              className="text-xs text-status-success"
+              className="break-words text-xs text-status-success"
             >
               {t('study.pdf.success', { filename: pdfName })}
             </BaseTypography>
@@ -565,8 +565,8 @@ export default function StudyToolsPanel({
               data-tool={artifactView}
               className="space-y-2 border-t border-border pt-3"
             >
-              <div className="flex items-start justify-between gap-2">
-                <BaseTypography as="h3" variant="overline">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <BaseTypography as="h3" variant="overline" className="min-w-0 break-words">
                   {t(ARTIFACT_LABELS[artifactView])}
                 </BaseTypography>
                 {hasArtifact(session.studyKit, artifactView) && (
@@ -591,15 +591,15 @@ export default function StudyToolsPanel({
                   aria-label={t('study.regenerateConfirm', {
                     tool: t(ARTIFACT_LABELS[artifactView]),
                   })}
-                  className="rounded-md border border-border bg-surface p-2 text-xs"
+                  className="min-w-0 break-words rounded-md border border-border bg-surface p-2 text-xs"
                 >
-                  <p className="font-medium text-fg">
+                  <p className="break-words font-medium text-fg">
                     {t('study.regenerateConfirm', {
                       tool: t(ARTIFACT_LABELS[artifactView]),
                     })}
                   </p>
-                  <p className="mt-1 text-fg-muted">{t('study.regenerateBody')}</p>
-                  <div className="mt-2 flex justify-end gap-1">
+                  <p className="mt-1 break-words text-fg-muted">{t('study.regenerateBody')}</p>
+                  <div className="mt-2 flex flex-wrap justify-end gap-1">
                     <BaseButton
                       type="button"
                       variant="ghost"

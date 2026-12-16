@@ -268,7 +268,7 @@ export default function SettingsPanel({
           role="status"
           data-testid="settings-external-update-notice"
         >
-          <p>
+          <p className="break-words">
             {dirty ? t('settings.externalUpdateDirty') : t('settings.externalUpdate')}
           </p>
           <BaseButton
@@ -277,7 +277,7 @@ export default function SettingsPanel({
             size="none"
             data-testid="settings-dismiss-update-button"
             onClick={onDismissExternalUpdate}
-            className="mt-1 font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="touch-target mt-1 inline-flex items-center font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t('settings.dismiss')}
           </BaseButton>
@@ -302,7 +302,7 @@ export default function SettingsPanel({
           as="span"
           variant="label"
           id={apiKeyLabelId}
-          className="mb-1 block"
+          className="mb-1 block break-words"
         >
           {t('settings.apiKey')}
         </BaseTypography>
@@ -320,7 +320,7 @@ export default function SettingsPanel({
               size="none"
               data-testid="settings-clear-key-button"
               onClick={handleClearKey}
-              className="shrink-0 whitespace-nowrap text-sm font-medium text-status-danger underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="touch-target inline-flex shrink-0 items-center whitespace-nowrap text-sm font-medium text-status-danger underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               {t('settings.clearKey')}
             </BaseButton>

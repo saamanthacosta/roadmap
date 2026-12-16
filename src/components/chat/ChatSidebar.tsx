@@ -46,7 +46,7 @@ export interface ChatSidebarProps {
 }
 
 const rowButtonClass =
-  'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+  'touch-target flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 function PlusIcon() {
   return (
@@ -244,7 +244,7 @@ function SidebarBody({
             as="p"
             variant="caption"
             data-testid="sidebar-empty"
-            className="px-2 py-6 text-center"
+            className="break-words px-2 py-6 text-center"
           >
             {t('sidebar.empty')}
           </BaseTypography>
@@ -288,13 +288,13 @@ function SidebarBody({
                       role="alertdialog"
                       data-testid="sidebar-delete-confirm"
                       aria-label={t('sidebar.deleteConfirmTitle')}
-                      className="rounded-lg border border-border bg-surface p-2 text-xs"
+                      className="min-w-0 break-words rounded-lg border border-border bg-surface p-2 text-xs"
                     >
                       <p className="text-fg">{t('sidebar.deleteConfirmTitle')}</p>
                       <p className="mt-1 truncate text-fg-muted" title={title}>
                         {t('sidebar.deleteConfirmBody', { title })}
                       </p>
-                      <div className="mt-2 flex justify-end gap-1">
+                      <div className="mt-2 flex flex-wrap justify-end gap-1">
                         <BaseButton
                           type="button"
                           variant="ghost"

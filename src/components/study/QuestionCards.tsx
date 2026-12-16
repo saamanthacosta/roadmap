@@ -177,7 +177,7 @@ export default function QuestionCards({
                 key={choice}
                 data-testid="question-choice"
                 data-choice-index={choiceIndex}
-                className="flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 text-sm text-fg-body hover:bg-surface-muted"
+                className="touch-target flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm text-fg-body hover:bg-surface-muted"
               >
                 <BaseInput
                   variant="plain"
@@ -186,7 +186,7 @@ export default function QuestionCards({
                   value={choice}
                   checked={draft === choice}
                   onChange={() => updateDraft(choice)}
-                  className="mt-1 accent-accent"
+                  className="accent-accent"
                 />
                 <span className="min-w-0 break-words">{choice}</span>
               </label>
@@ -314,7 +314,7 @@ export default function QuestionCards({
                 size="none"
                 data-testid="question-settings-button"
                 onClick={onOpenSettings}
-                className="ml-1 text-xs font-medium text-accent underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="touch-target ml-1 inline-flex items-center text-xs font-medium text-accent underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {t('study.openSettings')}
               </BaseButton>
@@ -339,7 +339,7 @@ export default function QuestionCards({
         )}
       </div>
 
-      <div className="flex justify-between gap-2">
+      <div className="flex flex-wrap justify-between gap-2">
         <BaseButton
           type="button"
           variant="outline"

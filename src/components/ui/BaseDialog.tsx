@@ -180,10 +180,10 @@ export const BaseDialog = forwardRef<HTMLDialogElement, BaseDialogProps>(
     // top/left-anchored due to the over-constrained inset box.
     const drawerClass =
       side === 'left'
-        ? `fixed inset-y-0 left-0 right-auto m-0 h-full max-h-none w-80 max-w-[85vw] rounded-none ${SURFACE_CLASS} ${BACKDROP_CLASS}`
+        ? `fixed inset-y-0 left-0 right-auto m-0 h-full max-h-none w-80 max-w-[85vw] overflow-hidden rounded-none safe-top safe-bottom safe-left ${SURFACE_CLASS} ${BACKDROP_CLASS}`
         : side === 'right'
-          ? `fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-80 max-w-[85vw] rounded-none ${SURFACE_CLASS} ${BACKDROP_CLASS}`
-          : `fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none rounded-b-none rounded-t-xl ${SURFACE_CLASS} ${BACKDROP_CLASS}`
+          ? `fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-80 max-w-[85vw] overflow-hidden rounded-none safe-top safe-bottom safe-right ${SURFACE_CLASS} ${BACKDROP_CLASS}`
+          : `fixed inset-x-0 bottom-0 top-auto m-0 max-h-[90dvh] w-full max-w-none overflow-hidden rounded-b-none rounded-t-xl safe-x safe-bottom ${SURFACE_CLASS} ${BACKDROP_CLASS}`
 
     const modalClass = `m-auto overflow-hidden rounded-lg ${sizeClasses.modal} ${SURFACE_CLASS} ${BACKDROP_CLASS}`
 
@@ -194,7 +194,7 @@ export const BaseDialog = forwardRef<HTMLDialogElement, BaseDialogProps>(
       : cx('flex min-h-0 flex-col', sizeClasses.content)
 
     const resolvedBodyClass =
-      bodyClassName ?? 'min-h-0 overflow-y-auto'
+      bodyClassName ?? 'min-h-0 overflow-y-auto overscroll-contain'
 
     return (
       <dialog
@@ -233,7 +233,7 @@ export const BaseDialog = forwardRef<HTMLDialogElement, BaseDialogProps>(
                       as="p"
                       variant="muted"
                       id={descriptionId}
-                      className="mt-1 text-sm"
+                      className="mt-1 break-words text-sm"
                     >
                       {description}
                     </BaseTypography>

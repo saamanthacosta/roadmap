@@ -282,14 +282,14 @@ export default function RoadmapGraph({
       : ''
 
   return (
-    <div data-testid="roadmap-graph">
-      <div ref={captureRef} className="bg-surface-raised">
-        <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <BaseTypography as="h2" variant="heading">
+    <div data-testid="roadmap-graph" className="min-w-0 max-w-full">
+      <div ref={captureRef} className="min-w-0 max-w-full bg-surface-raised">
+        <header className="mb-3 flex min-w-0 max-w-full flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 max-w-full">
+            <BaseTypography as="h2" variant="heading" className="break-words">
               {roadmap.title}
             </BaseTypography>
-            <BaseTypography as="p" variant="caption">
+            <BaseTypography as="p" variant="caption" className="break-words">
               {roadmap.topic} · {t('roadmap.steps', { count: roadmap.nodes.length })} ·{' '}
               {t('roadmap.selectStep')}
             </BaseTypography>
@@ -297,7 +297,7 @@ export default function RoadmapGraph({
               <BaseTypography
                 as="p"
                 variant="body"
-                className="mt-1 whitespace-pre-wrap"
+                className="mt-1 whitespace-pre-wrap break-words"
               >
                 {roadmap.summary}
               </BaseTypography>
@@ -307,9 +307,9 @@ export default function RoadmapGraph({
           {/* Never part of the capture: the action row filters itself out. */}
           <div
             data-export-ignore="true"
-            className="ml-auto flex shrink-0 flex-col items-end gap-1"
+            className="ml-auto flex min-w-0 max-w-full flex-col items-end gap-1"
           >
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
               <BaseButton
                 type="button"
                 variant="secondary"
@@ -317,7 +317,7 @@ export default function RoadmapGraph({
                 data-testid="roadmap-export-jpeg-button"
                 onClick={() => void runExport('jpeg')}
                 disabled={exportBusy}
-                className="text-fg"
+                className="text-center text-fg"
               >
                 {exportState === 'jpeg' ? t('roadmap.exporting') : t('roadmap.exportJpeg')}
               </BaseButton>
@@ -328,7 +328,7 @@ export default function RoadmapGraph({
                 data-testid="roadmap-export-pdf-button"
                 onClick={() => void runExport('pdf')}
                 disabled={exportBusy}
-                className="text-fg"
+                className="text-center text-fg"
               >
                 {exportState === 'pdf' ? t('roadmap.exporting') : t('roadmap.exportPdf')}
               </BaseButton>
@@ -341,7 +341,7 @@ export default function RoadmapGraph({
               data-testid="roadmap-export-status"
               className={
                 exportStatus
-                  ? 'text-right text-xs text-status-success'
+                  ? 'max-w-full break-words text-right text-xs text-status-success'
                   : 'sr-only'
               }
             >
@@ -353,7 +353,7 @@ export default function RoadmapGraph({
                 variant="plain"
                 role="alert"
                 data-testid="roadmap-export-error"
-                className="text-right text-xs text-status-danger"
+                className="max-w-full break-words text-right text-xs text-status-danger"
               >
                 {t('roadmap.exportFailed')}
               </BaseTypography>
@@ -363,7 +363,12 @@ export default function RoadmapGraph({
 
         <div
           ref={scrollRef}
-          className={exporting ? 'overflow-visible pb-1' : 'overflow-x-auto pb-1'}
+          data-testid="roadmap-scroll"
+          className={
+            exporting
+              ? 'min-w-0 max-w-full overflow-visible pb-1'
+              : 'min-w-0 max-w-full overflow-x-auto overscroll-x-contain pb-1'
+          }
         >
           <div
             className="relative"
@@ -533,7 +538,7 @@ export default function RoadmapGraph({
                   top: tooltipPosition.top,
                   transform: 'translate(-50%, -100%)',
                 }}
-                className="pointer-events-none absolute z-20 max-w-[16rem] rounded-md border border-border bg-surface-raised px-2.5 py-1.5 text-xs font-medium leading-snug text-fg shadow-lg"
+                className="pointer-events-none absolute z-20 max-w-[min(16rem,calc(100vw-1rem))] break-words rounded-md border border-border bg-surface-raised px-2.5 py-1.5 text-xs font-medium leading-snug text-fg shadow-lg"
               >
                 {t('roadmap.edgeTooltip', {
                   from: titleFor(activeRoute.from),

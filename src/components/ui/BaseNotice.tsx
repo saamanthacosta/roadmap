@@ -49,7 +49,7 @@ export function BaseNotice({
     <Component
       role={role}
       className={cx(
-        'rounded-md',
+        'min-w-0 break-words rounded-md',
         bordered && 'border',
         noticeVariants[variant],
         noticeSizes[size],

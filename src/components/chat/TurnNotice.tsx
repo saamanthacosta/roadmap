@@ -82,10 +82,10 @@ export default function TurnNotice({
           <NoticeIcon className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{t('chat.offTopicTitle')}</span>
         </BaseTypography>
-        <BaseTypography as="p" variant="plain" className="mt-1 pl-6 text-fg-body">
+        <BaseTypography as="p" variant="plain" className="mt-1 break-words pl-6 text-fg-body">
           {shown}
         </BaseTypography>
-        <BaseTypography as="p" variant="plain" className="mt-1 pl-6 text-fg-muted">
+        <BaseTypography as="p" variant="plain" className="mt-1 break-words pl-6 text-fg-muted">
           {t('chat.offTopicHint')}
         </BaseTypography>
       </BaseNotice>
@@ -107,11 +107,11 @@ export default function TurnNotice({
         <NoticeIcon className="mt-0.5 h-4 w-4 shrink-0" />
         <span>{t('chat.errorTitle')}</span>
       </BaseTypography>
-      <BaseTypography as="p" variant="plain" className="mt-1 pl-6 text-fg-body">
+      <BaseTypography as="p" variant="plain" className="mt-1 break-words pl-6 text-fg-body">
         {t(PROVIDER_FAILURE_HINT_KEYS[hint.kind])}
       </BaseTypography>
       {status !== undefined && (
-        <BaseTypography as="p" variant="plain" className="mt-1 pl-6 text-xs text-fg-muted">
+        <BaseTypography as="p" variant="plain" className="mt-1 break-words pl-6 text-xs text-fg-muted">
           {t('chat.errorStatus', { status })}
         </BaseTypography>
       )}
@@ -132,7 +132,7 @@ export default function TurnNotice({
           size="xs"
           data-testid="turn-settings-button"
           onClick={onOpenSettings}
-          className="mt-2 ml-6 inline-flex"
+          className="ml-6 mt-2 inline-flex"
         >
           {t('chat.openSettings')}
         </BaseButton>

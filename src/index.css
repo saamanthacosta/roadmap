@@ -27,6 +27,12 @@
   --status-danger: 185 28 28; /* red-700 (AA on gray-100) */
 
   --roadmap-edge: 148 163 184; /* slate-400 */
+
+  /* Safe-area insets, exposed as variables so surfaces can compose them. */
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
 }
 
 .dark {
@@ -72,6 +78,42 @@ body {
 #root {
   height: 100vh;
   height: 100dvh;
+}
+
+/*
+ * Safe-area padding helpers for drawers, sheets and pinned shells. Kept as
+ * utilities so surfaces compose them without duplicating raw env() calls.
+ */
+.safe-top {
+  padding-top: var(--safe-area-top);
+}
+
+.safe-right {
+  padding-right: var(--safe-area-right);
+}
+
+.safe-bottom {
+  padding-bottom: var(--safe-area-bottom);
+}
+
+.safe-left {
+  padding-left: var(--safe-area-left);
+}
+
+.safe-x {
+  padding-left: var(--safe-area-left);
+  padding-right: var(--safe-area-right);
+}
+
+/*
+ * Minimum 44px touch targets for compact controls on phones and coarse
+ * pointers. Desktop mouse density keeps the compact sizing intact.
+ */
+@media (max-width: 767px), (pointer: coarse) {
+  .touch-target {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
 }
 
 /* Respect reduced-motion: no long theme/color transitions. */

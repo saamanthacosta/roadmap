@@ -210,7 +210,7 @@ export default function App() {
           data-testid="chat-transcript"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          <div className="mx-auto w-full max-w-5xl px-4 pb-4 sm:px-6">
+          <div className="mx-auto w-full max-w-5xl pb-4 pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] sm:pl-[max(1.5rem,var(--safe-area-left))] sm:pr-[max(1.5rem,var(--safe-area-right))]">
           {messages.length === 0 ? (
             <div
               data-testid="chat-empty"
@@ -236,7 +236,7 @@ export default function App() {
                       data-testid="chat-example-button"
                       data-example-key={key}
                       onClick={() => setMessage(prompt)}
-                      className="!rounded-full px-4 py-2 text-sm hover:border-accent hover:text-accent-strong"
+                      className="touch-target !rounded-full px-4 py-2 text-sm hover:border-accent hover:text-accent-strong"
                     >
                       {prompt}
                     </BaseButton>
@@ -273,19 +273,19 @@ export default function App() {
                     data-role={msg.role}
                     className={
                       msg.role === 'user'
-                        ? 'rounded-lg bg-blue-600 p-4 text-white shadow'
-                        : 'rounded-lg bg-white p-4 shadow dark:bg-gray-900 dark:ring-1 dark:ring-gray-800'
+                        ? 'min-w-0 rounded-lg bg-blue-600 p-4 text-white shadow'
+                        : 'min-w-0 rounded-lg bg-white p-4 shadow dark:bg-gray-900 dark:ring-1 dark:ring-gray-800'
                     }
                   >
                     <p
-                      className={`mb-1 text-xs font-semibold uppercase tracking-wide ${
+                      className={`mb-1 break-words text-xs font-semibold uppercase tracking-wide ${
                         msg.role === 'user' ? 'text-white' : 'text-fg-muted'
                       }`}
                     >
                       {msg.role === 'user' ? t('chat.you') : providerLabel}
                     </p>
                     {msg.role === 'user' ? (
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                     ) : msg.roadmap && phase === 'ready' ? (
                       <div className="space-y-3">
                         <RoadmapGraph
@@ -347,7 +347,7 @@ export default function App() {
         </main>
 
         <footer className="shrink-0 border-t border-border bg-surface/95 backdrop-blur">
-          <div className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6">
+          <div className="mx-auto w-full max-w-5xl pb-[calc(0.75rem_+_var(--safe-area-bottom))] pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] pt-3 sm:pl-[max(1.5rem,var(--safe-area-left))] sm:pr-[max(1.5rem,var(--safe-area-right))]">
           <div className="mb-2">
             <StepSizeControl
               value={stepSize}
@@ -422,7 +422,7 @@ export default function App() {
                 size="none"
                 data-testid="composer-settings-button"
                 onClick={() => setSettingsOpen(true)}
-                className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
+                className="touch-target inline-flex items-center font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
               >
                 {t('composer.unconfiguredSettings')}
               </BaseButton>{' '}

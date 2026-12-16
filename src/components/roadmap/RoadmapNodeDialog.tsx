@@ -48,7 +48,7 @@ export interface RoadmapNodeDialogProps {
 
 /** Shared tab-button styling; the selected tab is accent-underlined. */
 function tabClass(selected: boolean): string {
-  return `-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+  return `touch-target -mb-px inline-flex items-center justify-center border-b-2 px-3 py-2 text-center text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
     selected
       ? 'border-accent text-fg'
       : 'border-transparent text-fg-muted hover:text-fg'
@@ -207,7 +207,7 @@ export default function RoadmapNodeDialog({
                 <BaseTypography
                   as="p"
                   variant="body"
-                  className="whitespace-pre-wrap"
+                  className="whitespace-pre-wrap break-words"
                 >
                   {node.summary}
                 </BaseTypography>
@@ -223,7 +223,7 @@ export default function RoadmapNodeDialog({
                   ) : (
                     <ul className="mt-1 space-y-1 text-sm">
                       {node.resources.map((resource, index) => (
-                        <li key={`${resource.title}-${index}`}>
+                        <li key={`${resource.title}-${index}`} className="min-w-0 break-words">
                           {resource.url ? (
                             <a
                               href={resource.url}
@@ -266,6 +266,7 @@ export default function RoadmapNodeDialog({
                           key={prerequisite.id}
                           data-testid="node-prerequisite-item"
                           data-node-id={prerequisite.id}
+                          className="break-words"
                         >
                           {prerequisite.title}
                         </li>

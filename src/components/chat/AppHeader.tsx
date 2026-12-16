@@ -263,9 +263,9 @@ export default function AppHeader({
   }
 
   return (
-    <header className="shrink-0 px-4 pb-2 pt-4 sm:px-6">
-      <div className="flex w-full flex-nowrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1">
+    <header className="shrink-0 pb-2 pl-[max(1rem,var(--safe-area-left))] pr-[max(1rem,var(--safe-area-right))] pt-[calc(1rem_+_var(--safe-area-top))] sm:pl-[max(1.5rem,var(--safe-area-left))] sm:pr-[max(1.5rem,var(--safe-area-right))]">
+      <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div className="flex min-w-[6.5rem] flex-1 items-center gap-1">
           <BaseIconButton
             type="button"
             variant="ghost"
@@ -297,7 +297,7 @@ export default function AppHeader({
             {resolvedTitle}
           </BaseTypography>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-0.5 sm:gap-1">
           <div className="relative">
             <BaseButton
               ref={languageTriggerRef}

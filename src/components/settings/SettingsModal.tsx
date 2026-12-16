@@ -55,7 +55,7 @@ export default function SettingsModal({
       showCloseButton
       closeLabel={t('settings.close')}
       closeButtonTestId="settings-close-button"
-      bodyClassName="min-h-0 overflow-y-auto p-4"
+      bodyClassName="min-h-0 overflow-y-auto overscroll-contain p-4"
     >
       <SettingsPanel
         settings={settings}

@@ -60,7 +60,7 @@ export default function StreamingStatus({ phase, label }: StreamingStatusProps) 
             : 'bg-fg-muted'
         }`}
       />
-      {label ?? t(LABEL_KEYS[phase])}
+      <span className="min-w-0 break-words">{label ?? t(LABEL_KEYS[phase])}</span>
     </BaseTypography>
   )
 }
