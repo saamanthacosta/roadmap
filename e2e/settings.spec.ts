@@ -6,8 +6,8 @@
  * the mock server, so a save/reload loop still exercises the real settings
  * store and the real request path.
  */
-import type { LlmSettings } from '../src/lib/settings/llm-settings'
-import { LLM_SETTINGS_STORAGE_KEY, maskKey } from '../src/lib/settings/llm-settings'
+import type { LlmSettings } from '@/services/settings/llm-settings'
+import { LLM_SETTINGS_STORAGE_KEY, maskKey } from '@/services/settings/llm-settings'
 import { en } from './support/copy'
 import { expect, test } from './support/app'
 

@@ -6,8 +6,8 @@
  * `dark` theme hook and drawer breakpoints.
  */
 import type { Locator } from '@playwright/test'
-import { LOCALE_STORAGE_KEY } from '../src/lib/i18n/locale'
-import { THEME_STORAGE_KEY } from '../src/lib/theme/theme'
+import { LOCALE_STORAGE_KEY } from '@/i18n/locale'
+import { THEME_STORAGE_KEY } from '@/utils/theme/theme'
 import { en, pt } from './support/copy'
 import { expect, test, roadmapSession } from './support/app'
 

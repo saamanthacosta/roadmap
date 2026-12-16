@@ -1,3 +1,4 @@
+import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 /**
@@ -16,6 +17,11 @@ import { defineConfig } from 'vitest/config'
  * regression.
  */
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   test: {
     coverage: {
       provider: 'v8',
@@ -25,7 +31,7 @@ export default defineConfig({
       exclude: [
         'src/**/*.test.ts',
         'src/**/*.test.tsx',
-        'src/test/**',
+        'src/tests/**',
         'src/main.tsx',
       ],
       thresholds: {
@@ -51,7 +57,7 @@ export default defineConfig({
           name: 'dom',
           environment: 'jsdom',
           include: ['src/**/*.test.tsx'],
-          setupFiles: ['src/test/setup.ts'],
+          setupFiles: ['src/tests/setup.ts'],
         },
       },
     ],

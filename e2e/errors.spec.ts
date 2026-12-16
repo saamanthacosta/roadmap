@@ -6,8 +6,8 @@
  * migrated in memory, and blocked writes degrade to in-memory sessions without
  * breaking chat or study tools.
  */
-import { CHAT_SESSIONS_STORAGE_KEY, LEGACY_CHAT_SESSIONS_STORAGE_KEY } from '../src/lib/chat/sessions'
-import { sampleRoadmap } from '../src/test/fixtures'
+import { CHAT_SESSIONS_STORAGE_KEY, LEGACY_CHAT_SESSIONS_STORAGE_KEY } from '@/services/chat/sessions'
+import { sampleRoadmap } from '@/tests/fixtures'
 import { en } from './support/copy'
 import { expect, test, roadmapSession } from './support/app'
 import { legacySessionsPayload } from './support/seed'

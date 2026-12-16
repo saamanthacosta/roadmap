@@ -5,9 +5,9 @@
  * Storage writes are debounced by the app (250 ms), so persistence assertions
  * poll the versioned key instead of sleeping.
  */
-import type { ChatSession } from '../src/lib/chat/sessions'
-import { CHAT_SESSIONS_STORAGE_KEY } from '../src/lib/chat/sessions'
-import { sampleRoadmap } from '../src/test/fixtures'
+import type { ChatSession } from '@/services/chat/sessions'
+import { CHAT_SESSIONS_STORAGE_KEY } from '@/services/chat/sessions'
+import { sampleRoadmap } from '@/tests/fixtures'
 import { en } from './support/copy'
 import { expect, test, roadmapSession } from './support/app'
 

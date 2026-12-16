@@ -18,10 +18,10 @@ import { dirname, join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 import type { Result } from 'axe-core'
-import type { Locale } from '../../src/lib/i18n/locale'
-import type { ThemeMode } from '../../src/lib/theme/theme'
+import type { Locale } from '@/i18n/locale'
+import type { ThemeMode } from '@/utils/theme/theme'
 
-/** WCAG 2.0/2.1/2.2 A + AA rule tags (mirrors `src/test/a11y.ts`). */
+/** WCAG 2.0/2.1/2.2 A + AA rule tags (mirrors `src/tests/a11y.ts`). */
 export const A11Y_TAGS = [
   'wcag2a',
   'wcag2aa',

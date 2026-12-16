@@ -1,6 +1,7 @@
+import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { normalizeBasePath } from './src/lib/build/base-path'
+import { normalizeBasePath } from './src/utils/build/base-path'
 
 // Local dev, preview, Playwright and Docker stay at `/`; the Pages deploy
 // workflow passes `BASE_PATH=/roadmap/` (or a `PAGES_BASE_PATH` override).
@@ -13,6 +14,11 @@ const sourcemap = process.env.SOURCE_MAP?.trim().toLowerCase() !== 'false'
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   base,
   build: {
     sourcemap,

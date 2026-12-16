@@ -32,7 +32,7 @@ const distDir = join(root, 'dist')
 /** Source files the E2E report must never claim: other runtimes and helpers. */
 const EXCLUDED_SOURCES = [
   'src/lambda/',
-  'src/test/',
+  'src/tests/',
   'src/main.tsx',
 ]
 

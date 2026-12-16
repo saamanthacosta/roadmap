@@ -5,7 +5,7 @@
  * session instead of streaming a graph first. Exports run through the real
  * html-to-image/JPEG/PDF path and assert the downloaded file name.
  */
-import { sampleRoadmap } from '../src/test/fixtures'
+import { sampleRoadmap } from '@/tests/fixtures'
 import { en } from './support/copy'
 import { expect, test, roadmapSession } from './support/app'
 

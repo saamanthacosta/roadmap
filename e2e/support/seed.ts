@@ -13,17 +13,17 @@
  * a reload under a blocked `localStorage.setItem` stays blocked.
  */
 import type { Page } from '@playwright/test'
-import type { ChatSession } from '../../src/lib/chat/sessions'
+import type { ChatSession } from '@/services/chat/sessions'
 import {
   CHAT_SESSIONS_STORAGE_KEY,
   CHAT_SESSIONS_VERSION,
   LEGACY_CHAT_SESSIONS_STORAGE_KEY,
-} from '../../src/lib/chat/sessions'
-import type { Locale } from '../../src/lib/i18n/locale'
-import { LOCALE_STORAGE_KEY } from '../../src/lib/i18n/locale'
-import type { LlmSettings } from '../../src/lib/settings/llm-settings'
-import { LLM_SETTINGS_STORAGE_KEY } from '../../src/lib/settings/llm-settings'
-import { THEME_STORAGE_KEY, type ThemeMode } from '../../src/lib/theme/theme'
+} from '@/services/chat/sessions'
+import type { Locale } from '@/i18n/locale'
+import { LOCALE_STORAGE_KEY } from '@/i18n/locale'
+import type { LlmSettings } from '@/services/settings/llm-settings'
+import { LLM_SETTINGS_STORAGE_KEY } from '@/services/settings/llm-settings'
+import { THEME_STORAGE_KEY, type ThemeMode } from '@/utils/theme/theme'
 
 /** Everything a spec may put into browser storage before the app boots. */
 export interface SeedOptions {

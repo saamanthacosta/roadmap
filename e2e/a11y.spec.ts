@@ -17,9 +17,9 @@ import {
   type A11yTheme,
   type E2eA11yOptions,
 } from './support/a11y'
-import { sampleStudyKit, sampleStudyKitWithProgress } from '../src/test/fixtures'
-import { createSession } from '../src/lib/chat/sessions'
-import type { Locale } from '../src/lib/i18n/locale'
+import { sampleStudyKit, sampleStudyKitWithProgress } from '@/tests/fixtures'
+import { createSession } from '@/services/chat/sessions'
+import type { Locale } from '@/i18n/locale'
 
 const THEMES: A11yTheme[] = ['light', 'dark']
 const LOCALES: Locale[] = ['en-US', 'pt-BR']
