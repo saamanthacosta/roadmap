@@ -10,7 +10,8 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@tests/*": ["./tests/*"]
     },
     "skipLibCheck": true,
     "esModuleInterop": true,
@@ -21,7 +22,7 @@
   },
   "include": [
     "src",
-    "e2e",
+    "tests",
     "vite.config.ts",
     "vitest.config.ts",
     "playwright.config.ts"

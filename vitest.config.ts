@@ -20,6 +20,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@tests': fileURLToPath(new URL('./tests', import.meta.url)),
     },
   },
   test: {
@@ -31,7 +32,7 @@ export default defineConfig({
       exclude: [
         'src/**/*.test.ts',
         'src/**/*.test.tsx',
-        'src/tests/**',
+        'tests/unit/**',
         'src/main.tsx',
       ],
       thresholds: {
@@ -49,15 +50,15 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
-          include: ['src/**/*.test.ts'],
+          include: ['tests/unit/**/*.test.ts'],
         },
       },
       {
         test: {
           name: 'dom',
           environment: 'jsdom',
-          include: ['src/**/*.test.tsx'],
-          setupFiles: ['src/tests/setup.ts'],
+          include: ['tests/unit/**/*.test.tsx'],
+          setupFiles: ['tests/unit/setup.ts'],
         },
       },
     ],

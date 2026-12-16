@@ -31,7 +31,7 @@ appearances — light/dark × `en-US`/`pt-BR` — in both Playwright projects
 | `CheatSheet.test.tsx` | `study/cheat-sheet`, `study/cheat-sheet-empty` |
 | `StudyProgressCard.test.tsx` | `study/progress` |
 
-## Browser lane (`e2e/a11y.spec.ts`)
+## Browser lane (`tests/e2e/a11y.spec.ts`)
 
 Each row is scanned 4× per project (8× total). Rows marked *phone* only run in
 `mobile-chromium`.
@@ -67,7 +67,7 @@ Each row is scanned 4× per project (8× total). Rows marked *phone* only run in
 | | `errors/storage-blocked-settings` | Settings notice while writes are blocked |
 | study tools without a roadmap or while unconfigured | `study/no-roadmap` | Empty study panel |
 
-## Keyboard rows (`e2e/a11y-keyboard.spec.ts`)
+## Keyboard rows (`tests/e2e/a11y-keyboard.spec.ts`)
 
 | Test | Coverage |
 |---|---|

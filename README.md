@@ -195,7 +195,7 @@ type RoadmapParseResult =
 
 A valid roadmap is rendered by `src/components/roadmap/RoadmapGraph.tsx`; invalid replies keep plain text.
 
-- **Layout** (`src/utils/roadmap/layout.ts`, pure and unit-tested in `src/tests/utils/roadmap/layout.test.ts`) — longest-path levelling over `roadmapEdges()`: roots sit in level 0, every other node one level below its deepest prerequisite, `roadmap.nodes` order within a level, each level centred. Cards are 208×96 px with 32 px horizontal and 64 px vertical gaps; a cycle guard keeps a malformed input from looping. The same roadmap always produces the same positions.
+- **Layout** (`src/utils/roadmap/layout.ts`, pure and unit-tested in `tests/unit/utils/roadmap/layout.test.ts`) — longest-path levelling over `roadmapEdges()`: roots sit in level 0, every other node one level below its deepest prerequisite, `roadmap.nodes` order within a level, each level centred. Cards are 208×96 px with 32 px horizontal and 64 px vertical gaps; a cycle guard keeps a malformed input from looping. The same roadmap always produces the same positions.
 - **Graph** — one SVG layer draws an orthogonal connector per rendered prerequisite with an arrowhead. Every drawn connector is an interaction target: hovering, focusing or tapping it shows a tooltip naming its source and target, accents that edge and arrowhead, and rings both endpoint cards; the details dialog remains the authoritative, complete prerequisite list. Edges already implied by another path are not drawn, so the graph shows the minimum arrow set that preserves reachability while the payload and details dialog keep every direct prerequisite. Each edge gets its own port along the source card's bottom edge and the target card's top edge, so a card with N genuine prerequisites drawn from it shows exactly N tails; adjacent levels route through distinct lanes in the inter-level gutter, and edges spanning several levels prefer the nearest free corridor between card columns instead of a reserved right-margin channel, so they never pass under an unrelated card and do not widen the canvas unnecessarily. Real HTML `<button>` cards sit above the SVG and show the title (clamped to two lines), duration and difficulty as text. The wrapper scrolls horizontally, so a wide 12-node graph stays inside the message card on a narrow viewport.
 - **Details dialog** (`src/components/roadmap/RoadmapNodeDialog.tsx`) — native `<dialog>` opened with `showModal()`, labelled by the node title. Shows summary, duration, difficulty, resources (URLs open in a new tab with `rel="noopener noreferrer"`, URL-less entries render as text) and prerequisite titles resolved from the same roadmap, with explicit "None" empty states. Close button, Escape and backdrop click dismiss it; native focus restoration returns to the card that opened it.
 - **Raw reply** — a valid reply hides its JSON behind a *View raw reply* `<details>`; the exact assistant text is never mutated. The graph never replaces text it cannot render.
@@ -422,7 +422,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `pnpm dev` | `vite` | Start the Vite dev server with HMR |
 | `pnpm build` | `vite build` | Bundle for production into `dist/` (`pnpm typecheck` verifies types) |
 | `pnpm preview` | `vite preview` | Serve the production build locally for verification |
-| `pnpm lint` | `eslint .` | Lint `src/`, `e2e/`, `scripts/` and the root configs with ESLint flat config (TypeScript, React hooks, jsx-a11y) |
+| `pnpm lint` | `eslint .` | Lint `src/`, `tests/`, `scripts/` and the root configs with ESLint flat config (TypeScript, React hooks, jsx-a11y) |
 | `pnpm prepare` | `husky` | Install the Git hooks (run automatically by `pnpm install`) |
 | `pnpm typecheck` | `tsc --noEmit` | Type-check every `.ts`/`.tsx` file without emitting |
 | `pnpm test` | `vitest run` | Run both lanes: the Node logic suites and the jsdom component suites |
@@ -430,7 +430,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `pnpm test:dom` | `vitest run --project dom` | Run only the jsdom lane (React component smoke tests) |
 | `pnpm test:watch` | `vitest` | Watch mode across both lanes |
 | `pnpm test:a11y:unit` | `vitest run --project dom` | Run the jsdom axe gate (45 scans; contrast is recorded as `incomplete`) |
-| `pnpm test:a11y` | unit lane + `playwright test e2e/a11y*.spec.ts` | Run the full WCAG A/AA gate in jsdom and both Chromium projects |
+| `pnpm test:a11y` | unit lane + `playwright test tests/e2e/a11y*.spec.ts` | Run the full WCAG A/AA gate in jsdom and both Chromium projects |
 | `pnpm test:e2e` | `playwright test` | Build, preview and run the hermetic Playwright suite (desktop + mobile Chromium) |
 | `pnpm test:e2e:ui` | `playwright test --ui` | Playwright UI mode |
 | `pnpm test:e2e:debug` | `playwright test --debug` | Debug the E2E specs with the Playwright inspector |
@@ -464,7 +464,7 @@ For an emergency, bypass the local hook with `git commit --no-verify` or `git pu
 ### Verifying the adapters
 
 - `pnpm test` runs every adapter against the same conformance suite with a mocked `fetch`/`ReadableStream`, so it needs no keys and works in CI. It asserts the first delta, the endpoint and headers, typed error mapping (`401 → auth`, `429 → rate_limit`, other non-2xx → `provider`, network drop → `network`) and clean aborts.
-- **Proxy tests:** `src/tests/lambda/handler.test.ts` runs the real handler against a local HTTP upstream. It proves the first chunk is readable before the upstream finishes, covers all three routes, 401/404/429 paths, CORS preflight, credential stripping and client-disconnect abort — no Lambda runtime or keys required.
+- **Proxy tests:** `tests/unit/lambda/handler.test.ts` runs the real handler against a local HTTP upstream. It proves the first chunk is readable before the upstream finishes, covers all three routes, 401/404/429 paths, CORS preflight, credential stripping and client-disconnect abort — no Lambda runtime or keys required.
 - **Live Anthropic CORS check:** paste an Anthropic key into the settings panel or call the adapter from the dev console at `http://localhost:5173`; a real `/v1/messages` call succeeds only because the adapter sends `anthropic-dangerous-direct-browser-access: true`. Through the proxy, the proxy strips that header and adds the key instead.
 - **Live Ollama check:** run Ollama locally and call the OpenAI-compatible adapter with `baseUrl: 'http://localhost:11434/v1'` and no `apiKey`.
 
@@ -472,7 +472,7 @@ For an emergency, bypass the local hook with `git commit --no-verify` or `git pu
 
 ## Component tests
 
-Component suites run in a second Vitest project rather than in the existing Node lane. `vitest.config.ts` declares two projects: `node` keeps every pure-logic `.test.ts` file in a plain Node environment, and `dom` runs every `.test.tsx` file in jsdom with `src/tests/setup.ts` preloaded. The lanes share one command but stay isolated, so a component test can never slow down or leak state into the adapter/streaming suites.
+Component suites run in a second Vitest project rather than in the existing Node lane. `vitest.config.ts` declares two projects under `tests/unit/`: `node` keeps every pure-logic `.test.ts` file in a plain Node environment, and `dom` runs every `.test.tsx` file in jsdom with `tests/unit/setup.ts` preloaded. The lanes share one command but stay isolated, so a component test can never slow down or leak state into the adapter/streaming suites.
 
 ```bash
 pnpm test        # both lanes
@@ -480,14 +480,14 @@ pnpm test:unit   # node only
 pnpm test:dom    # jsdom + Testing Library only
 ```
 
-Each shipped component has one smoke test under `src/tests/components/**/*.test.tsx` (mirroring its source path) covering its primary render or interaction. Queries target the `data-testid`/`data-*` contract in [Test selectors](#test-selectors), never translated copy, so EN-US and PT-BR share the same assertions.
+Each shipped component has one smoke test under `tests/unit/components/**/*.test.tsx` (mirroring its source path) covering its primary render or interaction. Queries target the `data-testid`/`data-*` contract in [Test selectors](#test-selectors), never translated copy, so EN-US and PT-BR share the same assertions.
 
 ### Accessibility gate
 
-The `dom` lane also runs an axe-core scan for every user-visible state (`src/tests/a11y.ts`): any WCAG 2.0/2.1/2.2 A or AA violation fails the suite. jsdom has no layout, so `color-contrast` comes back `incomplete` there — contrast is asserted in the browser lane (`e2e/support/a11y.ts`), which scans light/dark × EN/PT-BR in desktop and phone Chromium, fails when a real-browser contrast sample is still `incomplete`, and adds keyboard/focus checks. One command proves both:
+The `dom` lane also runs an axe-core scan for every user-visible state (`tests/unit/a11y.ts`): any WCAG 2.0/2.1/2.2 A or AA violation fails the suite. jsdom has no layout, so `color-contrast` comes back `incomplete` there — contrast is asserted in the browser lane (`tests/e2e/support/a11y.ts`), which scans light/dark × EN/PT-BR in desktop and phone Chromium, fails when a real-browser contrast sample is still `incomplete`, and adds keyboard/focus checks. One command proves both:
 
 ```bash
-pnpm test:a11y       # jsdom scans + e2e/a11y.spec.ts + e2e/a11y-keyboard.spec.ts
+pnpm test:a11y       # jsdom scans + tests/e2e/a11y.spec.ts + tests/e2e/a11y-keyboard.spec.ts
 pnpm test:a11y:unit  # jsdom lane only
 ```
 
@@ -497,17 +497,17 @@ Each scan writes a JSON record under `test-results/a11y/`; Playwright's own fail
 
 | File | Responsibility |
 |---|---|
-| `src/tests/setup.ts` | Loads `@testing-library/jest-dom`, runs cleanup, clears `localStorage`, restores mocks/timers and resets the document between tests |
-| `src/tests/browser-stubs.ts` | Deterministic `matchMedia`, `requestAnimationFrame`, object URL and `<dialog>` stubs; `setSystemDark()` flips the simulated OS preference |
-| `src/tests/render.tsx` | `renderWithProviders()` wraps the tree in the real `I18nProvider` and returns a configured `user-event` instance |
-| `src/tests/fixtures.ts` | Plain-JSON roadmap, study kit, settings and chat-session fixtures matching the persisted shapes |
-| `src/tests/a11y.ts` | axe-core WCAG A/AA gate and the per-scan JSON writer used by `pnpm test:a11y:unit` |
+| `tests/unit/setup.ts` | Loads `@testing-library/jest-dom`, runs cleanup, clears `localStorage`, restores mocks/timers and resets the document between tests |
+| `tests/unit/browser-stubs.ts` | Deterministic `matchMedia`, `requestAnimationFrame`, object URL and `<dialog>` stubs; `setSystemDark()` flips the simulated OS preference |
+| `tests/unit/render.tsx` | `renderWithProviders()` wraps the tree in the real `I18nProvider` and returns a configured `user-event` instance |
+| `tests/unit/fixtures.ts` | Plain-JSON roadmap, study kit, settings and chat-session fixtures matching the persisted shapes |
+| `tests/unit/a11y.ts` | axe-core WCAG A/AA gate and the per-scan JSON writer used by `pnpm test:a11y:unit` |
 
 `renderWithProviders` selects locale and theme the same way the app does — by seeding storage and the `matchMedia` stub, since there is no theme provider:
 
 ```tsx
 import { expect, it, vi } from 'vitest'
-import { renderWithProviders, screen } from '@/tests/render'
+import { renderWithProviders, screen } from '@tests/unit/render'
 import StepSizeControl from '@/components/chat/StepSizeControl'
 
 it('renders in PT-BR with the dark theme', async () => {
@@ -533,7 +533,7 @@ Options are `locale` (`en-US` by default), `theme` (`light`/`dark`/`system`), `s
 
 ## End-to-end tests
 
-The Playwright suite runs the real production bundle (`vite preview`) in two Chromium projects: `desktop-chromium` (1280×800, fixed sidebar and study rail) and `mobile-chromium` (390×844, native `<dialog>` drawers). It is fully hermetic — no API keys and no external network.
+The Playwright suite lives under `tests/e2e/` and runs the real production bundle (`vite preview`) in two Chromium projects: `desktop-chromium` (1280×800, fixed sidebar and study rail) and `mobile-chromium` (390×844, native `<dialog>` drawers). It is fully hermetic — no API keys and no external network.
 
 ```bash
 pnpm exec playwright install --with-deps chromium  # once, or install just `chromium`
@@ -543,17 +543,25 @@ pnpm test:e2e:debug                               # inspector
 pnpm test:e2e:headed                              # watch it run
 ```
 
-`playwright.config.ts` starts `pnpm build && pnpm preview --port 4173 --strictPort` as its `webServer`, retries once locally (keeping a trace on first retry; CI retries twice and also writes `playwright-report/`), and stores failure artifacts under `test-results/playwright/` — Playwright clears that directory on every run, so the axe JSON files under `test-results/a11y/` survive and can be aggregated. Both directories are gitignored.
+Specs import the shared `test`/`expect` driver from `./support/app` and the mock server queues replies before the triggering action. To run or debug one spec locally, pass its path and/or project:
+
+```bash
+pnpm exec playwright test tests/e2e/markdown.spec.ts
+pnpm exec playwright test tests/e2e/roadmap.spec.ts --project=desktop-chromium
+pnpm exec playwright test tests/e2e/roadmap.spec.ts --debug
+```
+
+`playwright.config.ts` sets `testDir: 'tests/e2e'` and starts `pnpm build && pnpm preview --port 4173 --strictPort` as its `webServer`, retries once locally (keeping a trace on first retry; CI retries twice and also writes `playwright-report/`), and stores failure artifacts under `test-results/playwright/` — Playwright clears that directory on every run, so the axe JSON files under `test-results/a11y/` survive and can be aggregated. Both directories are gitignored.
 
 ### How the suite stays hermetic
 
 | File | Responsibility |
 |---|---|
-| `e2e/support/llm.ts` | Worker-local HTTP mock server plus a `page.route('**/*')` guard. The server streams real SSE frames over a socket (Playwright's `route.fulfill` buffers the whole body, so incremental phase/text/abort assertions would be impossible). Every non-local request is recorded and answered with 503, and teardown fails the test if the browser tried to reach an external host. Plans queue per-test replies via `mock.text(...)`, `mock.stream(chunks, { holds })`, `mock.http(status, body)`, `mock.network()`, or `mock.abortMidStream(...)`; named gates pause the stream at a chunk so tests can observe intermediate UI phases or switch sessions mid-stream. |
-| `e2e/support/seed.ts` | Init script that writes locale, theme, settings and sessions to `localStorage` before the bundle boots. It writes once per tab (`window.name`), so reload tests observe what the app itself persisted. Helpers build valid v2 payloads, legacy v1 payloads, corrupt/unknown-version payloads, and a `blockWrites` mode that makes `localStorage.setItem` throw on every document. |
-| `e2e/support/app.ts` | Extended `test`/`expect` with the `mock` and `app` fixtures shared by every spec. `mock` owns the server above and fails on leaked external requests; `app.start(...)` seeds storage, points provider base URLs at the mock server (`/openai/v1`, `/anthropic/v1`, `/compat/v1`) and navigates. Layout-aware helpers (`openSidebar`, `openStudyTools`, `sidebar`, `studyTools`, `download`, …) hide the desktop/mobile split, scoping queries to the visible rail or drawer. |
-| `e2e/support/copy.ts` | Dictionary-backed `en()`/`pt()` helpers importing `en-US.ts`/`pt-BR.ts`, so assertions never hard-code translated text. |
-| `e2e/support/coverage.ts` | Native V8 coverage per page, raw entries under `coverage/.raw/`, and the `globalTeardown` that builds `coverage/e2e/`; inactive unless `COVERAGE=1`. |
+| `tests/e2e/support/llm.ts` | Worker-local HTTP mock server plus a `page.route('**/*')` guard. The server streams real SSE frames over a socket (Playwright's `route.fulfill` buffers the whole body, so incremental phase/text/abort assertions would be impossible). Every non-local request is recorded and answered with 503, and teardown fails the test if the browser tried to reach an external host. Plans queue per-test replies via `mock.text(...)`, `mock.stream(chunks, { holds })`, `mock.http(status, body)`, `mock.network()`, or `mock.abortMidStream(...)`; named gates pause the stream at a chunk so tests can observe intermediate UI phases or switch sessions mid-stream. |
+| `tests/e2e/support/seed.ts` | Init script that writes locale, theme, settings and sessions to `localStorage` before the bundle boots. It writes once per tab (`window.name`), so reload tests observe what the app itself persisted. Helpers build valid v2 payloads, legacy v1 payloads, corrupt/unknown-version payloads, and a `blockWrites` mode that makes `localStorage.setItem` throw on every document. |
+| `tests/e2e/support/app.ts` | Extended `test`/`expect` with the `mock` and `app` fixtures shared by every spec. `mock` owns the server above and fails on leaked external requests; `app.start(...)` seeds storage, points provider base URLs at the mock server (`/openai/v1`, `/anthropic/v1`, `/compat/v1`) and navigates. Layout-aware helpers (`openSidebar`, `openStudyTools`, `sidebar`, `studyTools`, `download`, …) hide the desktop/mobile split, scoping queries to the visible rail or drawer. |
+| `tests/e2e/support/copy.ts` | Dictionary-backed `en()`/`pt()` helpers importing `en-US.ts`/`pt-BR.ts`, so assertions never hard-code translated text. |
+| `tests/e2e/support/coverage.ts` | Native V8 coverage per page, raw entries under `coverage/.raw/`, and the `globalTeardown` that builds `coverage/e2e/`; inactive unless `COVERAGE=1`. |
 
 ### Coverage
 
@@ -567,8 +575,12 @@ pnpm test:e2e:headed                              # watch it run
 | `study-tools.spec.ts` | All five artifacts, retry/regenerate, progress and review, grading, card flips, interview marks, PDF download |
 | `preferences.spec.ts` | EN-US ↔ PT-BR persistence, theme modes/system, Escape + focus return, mobile drawer scoping |
 | `errors.spec.ts` | Corrupt/wrong-version/legacy storage payloads and blocked `localStorage.setItem` |
+| `dialog-geometry.spec.ts` | Native modal/drawer anchoring on phone and tablet, live modal↔drawer resize, dark surfaces, and backdrop-click close with trigger focus restore |
+| `responsive.spec.ts` | No horizontal overflow, reachable composer and touch targets across 320–1440px, landscape phone and the 200%-zoom equivalent |
+| `markdown.spec.ts` | Assistant Markdown in step chat and the main-chat invalid-reply fallback (bold, inline code, fenced code/language label, lists, links) while user turns stay plain text |
+| `a11y.spec.ts` / `a11y-keyboard.spec.ts` | Full WCAG A/AA matrix across themes/locales/projects plus keyboard and focus-return checks |
 
-To add a spec, import `{ test, expect, roadmapSession }` from `./support/app`, start via `await app.start(...)` (optionally seeding sessions/settings), queue each expected provider reply on `app.mock` **before** the action that triggers it, and assert through test ids with copy from `./support/copy`.
+To add a spec under `tests/e2e/`, import `{ test, expect, roadmapSession }` from `./support/app`, start via `await app.start(...)` (optionally seeding sessions/settings), queue each expected provider reply on `app.mock` **before** the action that triggers it, and assert through test ids with copy from `./support/copy`.
 
 ---
 
@@ -598,7 +610,7 @@ vs. Chromium) and there is no merged percentage.
 ### Unit coverage and the threshold ratchet
 
 `vitest.config.ts` sets `test.coverage` to the `v8` provider over
-`src/**/*.{ts,tsx}`, excluding `src/**/*.test.*`, `src/tests/**` and
+`src/**/*.{ts,tsx}`, excluding `src/**/*.test.*`, `tests/unit/**` and
 `src/main.tsx`. A source file with no tests still appears at 0% because the
 include glob lists the whole tree.
 
@@ -620,7 +632,7 @@ per-file targets unless a file needs a separate floor).
 ### E2E coverage
 
 `COVERAGE=1` (only `pnpm coverage:e2e` sets it) makes the auto fixture in
-`e2e/support/app.ts` start precise V8 coverage per page. `e2e/support/coverage.ts`
+`tests/e2e/support/app.ts` start precise V8 coverage per page. `tests/e2e/support/coverage.ts`
 keeps the `/assets/*.js` scripts, writes raw entries under `coverage/.raw/`, and
 `playwright.config.ts` registers a `globalTeardown` that builds `coverage/e2e/`
 with `monocart-coverage-reports`. `vite.config.ts` enables `build.sourcemap`, so
@@ -646,7 +658,7 @@ browser lane gates contrast for real (see [docs/a11y.md](docs/a11y.md)).
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It pins Node 22 and resolves pnpm through Corepack from the `packageManager` field in `package.json` (`pnpm@10.26.0`), so no version is passed by hand. It needs no secrets: every provider request is intercepted by `e2e/support/llm.ts`, so fork PRs run exactly like branches. A new push cancels the superseded run (`concurrency` with `cancel-in-progress`).
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It pins Node 22 and resolves pnpm through Corepack from the `packageManager` field in `package.json` (`pnpm@10.26.0`), so no version is passed by hand. It needs no secrets: every provider request is intercepted by `tests/e2e/support/llm.ts`, so fork PRs run exactly like branches. A new push cancels the superseded run (`concurrency` with `cancel-in-progress`).
 
 The gates run as one explicit sequential pipeline:
 
@@ -698,7 +710,7 @@ pnpm typecheck          # typecheck
 pnpm coverage:unit      # unit: both lanes, thresholds + jsdom a11y records
 pnpm exec playwright install --with-deps chromium   # once, for the browser lanes
 pnpm coverage:e2e       # e2e: full suite, coverage, CI retries
-pnpm test:a11y          # a11y: jsdom + e2e/a11y*.spec.ts
+pnpm test:a11y          # a11y: jsdom + tests/e2e/a11y*.spec.ts
 pnpm coverage:a11y      # a11y: exits non-zero below 100%
 pnpm coverage:summary   # report: writes coverage/summary.md + coverage/index.html
 ```
@@ -831,7 +843,7 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 ├── pnpm-lock.yaml
 ├── postcss.config.js       # Tailwind + Autoprefixer, loaded by Vite
 ├── tailwind.config.ts
-├── tsconfig.json           # TypeScript config (React 19 + Vite, includes e2e/)
+├── tsconfig.json           # TypeScript config (React 19 + Vite, includes tests/)
 ├── vite.config.ts
 ├── vitest.config.ts        # Vitest: `node` logic lane + `dom` jsdom component lane
 ├── playwright.config.ts    # Hermetic Playwright config: desktop + mobile Chromium, webServer
@@ -845,9 +857,14 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 │       └── deploy.yml      # GitHub Pages deploy after green main CI or workflow_dispatch
 ├── public/
 │   └── .nojekyll           # Copied into dist/ so Pages serves the artifact verbatim
-├── e2e/
-│   ├── support/            # Hermetic mocks, storage seeding, app driver and dictionary copy helpers
-│   └── *.spec.ts           # First-run, settings, chat, roadmap, sessions, study tools, preferences, errors, a11y
+├── tests/
+│   ├── unit/               # Vitest node + jsdom/component tests and shared helpers (mirrors src/)
+│   │   ├── setup.ts, browser-stubs.ts, render.tsx, fixtures.ts, a11y.ts
+│   │   ├── components/     # Mirror of src/components/**
+│   │   ├── hooks/ i18n/ lambda/ services/ utils/
+│   └── e2e/
+│       ├── support/        # Hermetic mocks, storage seeding, app driver and dictionary copy helpers
+│       └── *.spec.ts       # First-run, settings, chat, markdown, roadmap, sessions, study tools, preferences, errors, responsive, dialog geometry, a11y
 ├── docs/
 │   ├── a11y.md             # WCAG gate: lanes, rule set, jsdom contrast caveat, component fixes
 │   └── a11y-matrix.md      # Row-by-row unit and browser scan matrix
@@ -865,18 +882,6 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 └── src/
     ├── main.tsx            # React root
     ├── index.css           # Tailwind entry, imported by main.tsx
-    ├── tests/              # Unit + DOM tests mirroring src/ + shared helpers
-    │   ├── setup.ts             # jest-dom, cleanup, storage/mocks/timers reset
-    │   ├── browser-stubs.ts     # matchMedia, rAF, object URL and <dialog> stubs
-    │   ├── render.tsx           # renderWithProviders + user-event + locale/theme seeding
-    │   ├── fixtures.ts          # Roadmap, study kit, settings and session fixtures
-    │   ├── a11y.ts              # axe-core WCAG A/AA gate and per-scan JSON writer
-    │   ├── components/          # Mirror of src/components/** (chat, roadmap, settings, study, ui)
-    │   ├── hooks/               # Mirror of src/hooks/** (streaming/use-chat-stream.test.ts)
-    │   ├── i18n/                # Mirror of src/i18n/** (locale.test.ts, dictionaries.test.ts)
-    │   ├── lambda/              # Mirror of src/lambda/** (handler.test.ts)
-    │   ├── services/            # Mirror of src/services/** (chat, llm, settings, streaming, study)
-    │   └── utils/               # Mirror of src/utils/** (build, roadmap, settings, streaming, study, theme)
     ├── types/              # Shared domain models
     │   ├── roadmap.ts           # Roadmap, RoadmapNode, RoadmapParseResult, roadmapEdges()
     │   └── study.ts             # StudyKit, question/interview/study cards, mind map, attempts and marks
@@ -939,7 +944,7 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
     │   └── dictionaries/
     │       ├── en-US.ts
     │       └── pt-BR.ts
-    ├── components/         # UI components grouped by domain (tests in src/tests/components/)
+    ├── components/         # UI components grouped by domain (tests in tests/unit/components/)
     │   ├── ui/             # Base* primitives (ROADMAP-48): BaseBadge, BaseButton, BaseDialog, BaseIconButton, BaseInput, BaseNotice, BaseSelect, BaseTextarea, BaseTypography, styles, useMediaQuery, index
     │   ├── chat/
     │   │   ├── App.tsx             # Chat shell — sessions, study rail, message list, composer, send handler
@@ -987,7 +992,7 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 - LLM adapter layer (`src/services/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Streaming proxy (`src/lambda/`, `scripts/lambda-local.mjs`, `infra/`): transparent OpenAI/Anthropic/compatible SSE pass-through behind a Function URL, proxy-token gate, client credential stripping, CORS on success/error/preflight, upstream abort on client disconnect, chunk-by-chunk streaming tests, local harness and a SAM template. Deploying is a separate step.
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
-- Hermetic Playwright E2E suite (`e2e/`, `playwright.config.ts`, ROADMAP-41): real production build, desktop + mobile Chromium, worker-local SSE mock server, seeded `localStorage`, and coverage of first-run, settings, streaming/abort, roadmap, sessions, study tools, preferences and storage failures — no keys and no external network
+- Hermetic Playwright E2E suite (`tests/e2e/`, `playwright.config.ts`, ROADMAP-41): real production build, desktop + mobile Chromium, worker-local SSE mock server, seeded `localStorage`, and coverage of first-run, settings, streaming/abort, Markdown replies, roadmap, sessions, study tools, preferences, responsive geometry and storage failures — no keys and no external network
 - Container deployment: multi-stage `Dockerfile` (Node 22 → nginx), `nginx.conf` with SPA fallback/caching/gzip/`/healthz`, `docker-compose.yml`, and documented Easypanel steps
 - GitHub Pages deployment (`.github/workflows/deploy.yml`, `vite.config.ts`, `public/.nojekyll`): CI-gated deploy on green `main` pushes plus `workflow_dispatch`, serialized `pages` concurrency, configurable `PAGES_BASE_PATH` (default `/roadmap/`), and source maps disabled for the published artifact
 - Plane MCP launcher and documented credentials

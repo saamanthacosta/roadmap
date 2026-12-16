@@ -8,7 +8,7 @@ import { normalizeBasePath } from './src/utils/build/base-path'
 const base = normalizeBasePath(process.env.BASE_PATH, '/')
 
 // Source maps let the E2E report map the served bundle back to `src/**`
-// (`e2e/support/coverage.ts`). They are only read locally by the report, so the
+// (`tests/e2e/support/coverage.ts`). They are only read locally by the report, so the
 // deploy workflow sets `SOURCE_MAP=false` to keep `.map` files off Pages.
 const sourcemap = process.env.SOURCE_MAP?.trim().toLowerCase() !== 'false'
 
