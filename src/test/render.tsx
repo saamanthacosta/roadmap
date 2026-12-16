@@ -60,6 +60,6 @@ export function renderWithProviders(
   return { ...result, user }
 }
 
-export { setSystemDark }
+export { setSystemDark, setViewportWidth } from './browser-stubs'
 export * from '@testing-library/react'
 export { userEvent }
