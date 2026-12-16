@@ -1,8 +1,10 @@
 name: CI
 
-# Every push and pull request runs the same gates. There is no deploy step:
-# this workflow only proves that types, tests, coverage and accessibility are
-# green before a branch can merge.
+# Every push and pull request runs the same ordered gates:
+# lint → typecheck → unit → e2e → a11y. Each gate needs the previous one, so
+# GitHub Actions' default skip propagation stops downstream jobs as soon as an
+# earlier gate fails. There is no deploy step here: deploy.yml listens to a
+# successful CI run for pushes to main.
 on:
   push:
     branches: [main]
@@ -29,13 +31,10 @@ defaults:
     shell: bash
 
 jobs:
-  # Types first, then both Vitest projects (node + jsdom) with the coverage
-  # thresholds from vitest.config.ts. `coverage:unit` already runs both lanes,
-  # so `test:unit` / `test:dom` would repeat the same suites.
-  typecheck-unit:
-    name: typecheck-unit
+  lint:
+    name: lint
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -68,8 +67,84 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Lint
+        run: pnpm lint
+
+  typecheck:
+    name: typecheck
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Resolve pnpm from the packageManager pin
+        id: pnpm
+        run: |
+          expected="pnpm@$(node -p 'require("./package.json").packageManager.split("@")[1]')"
+          actual="pnpm@$(pnpm --version)"
+          echo "Using $actual (pinned: $expected)"
+          test "$expected" = "$actual"
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Type-check
         run: pnpm typecheck
+
+  # Both Vitest projects (node + jsdom) with the coverage thresholds from
+  # vitest.config.ts. `coverage:unit` already runs both lanes, so `test:unit` /
+  # `test:dom` would repeat the same suites.
+  unit:
+    name: unit
+    needs: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Resolve pnpm from the packageManager pin
+        id: pnpm
+        run: |
+          expected="pnpm@$(node -p 'require("./package.json").packageManager.split("@")[1]')"
+          actual="pnpm@$(pnpm --version)"
+          echo "Using $actual (pinned: $expected)"
+          test "$expected" = "$actual"
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the pnpm store
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Unit coverage (node + jsdom, enforces thresholds)
         run: pnpm coverage:unit
@@ -88,6 +163,7 @@ jobs:
   # playwright.config.ts (2 retries and the html reporter when CI is set).
   e2e:
     name: e2e
+    needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -157,6 +233,7 @@ jobs:
   # the report still names the rule, screen, project, theme and locale.
   a11y:
     name: a11y
+    needs: e2e
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -217,10 +294,11 @@ jobs:
 
   # Always runs, so a red gate above still publishes whatever reports exist.
   # `coverage:summary` writes coverage/summary.md + coverage/index.html but
-  # never gates: the real gates are coverage:unit and coverage:a11y.
+  # never gates: the real gates are lint, typecheck, coverage:unit, e2e and
+  # coverage:a11y. This job is informational and is not a deploy gate.
   report:
     name: report
-    needs: [typecheck-unit, e2e, a11y]
+    needs: [lint, typecheck, unit, e2e, a11y]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10

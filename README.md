@@ -13,7 +13,7 @@ A chat interface where you describe a study topic and an LLM returns a roadmap y
 | **LLM access** | Browser → provider directly, or browser → Lambda Function URL proxy → provider; SSE in both cases |
 | **Backend** | Optional: SAM-deployed Lambda Function URL proxy (`infra/`, ROADMAP-4). No persistence and no API Gateway |
 | **Deployment** | Multi-stage Dockerfile → nginx static image (Easypanel or any Docker host), plus GitHub Actions → GitHub Pages on every green push to `main` ([details](#github-pages-deployment)) |
-| **CI** | GitHub Actions gates every push and PR: typecheck, unit + E2E coverage, 100% accessibility ([details](#continuous-integration)) |
+| **CI** | GitHub Actions gates every push and PR in order: lint → typecheck → unit → e2e → a11y, then the informational report ([details](#continuous-integration)) |
 
 ---
 
@@ -305,12 +305,15 @@ So the flow is **synchronous with a 1-minute time-to-first-byte cap**, not event
 
 ```bash
 pnpm install
+pnpm exec playwright install --with-deps chromium   # once, for local pushes / E2E
 
 # Plane MCP credentials only — no LLM keys live here
 cp .env.example .env
 
 pnpm dev        # http://localhost:5173
 ```
+
+`pnpm install` runs the `prepare` script (`husky`), which installs the local Git hooks. See [Git hooks (Husky)](#git-hooks-husky) for details.
 
 To talk to a model, open the settings panel in the app and paste your API key.
 
@@ -419,6 +422,8 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `pnpm dev` | `vite` | Start the Vite dev server with HMR |
 | `pnpm build` | `vite build` | Bundle for production into `dist/` (`pnpm typecheck` verifies types) |
 | `pnpm preview` | `vite preview` | Serve the production build locally for verification |
+| `pnpm lint` | `eslint .` | Lint `src/`, `e2e/`, `scripts/` and the root configs with ESLint flat config (TypeScript, React hooks, jsx-a11y) |
+| `pnpm prepare` | `husky` | Install the Git hooks (run automatically by `pnpm install`) |
 | `pnpm typecheck` | `tsc --noEmit` | Type-check every `.ts`/`.tsx` file without emitting |
 | `pnpm test` | `vitest run` | Run both lanes: the Node logic suites and the jsdom component suites |
 | `pnpm test:unit` | `vitest run --project node` | Run only the Node lane (adapters, streaming, roadmap, study, proxy) |
@@ -438,6 +443,23 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 | `pnpm coverage:summary` | `node scripts/coverage-summary.mjs` | Write `coverage/summary.md` and `coverage/index.html` |
 | `pnpm coverage:open` | `node scripts/coverage-summary.mjs --open` | Regenerate the combined report and open it |
 | `pnpm lambda:local` | `node scripts/lambda-local.mjs` | Bundle the proxy handler with esbuild and serve it on `http://localhost:8787` |
+
+### Git hooks (Husky)
+
+`pnpm install` runs `prepare: husky`, which activates the hooks in `.husky/`:
+
+| Hook | Commands | Purpose |
+|---|---|---|
+| `pre-commit` | `pnpm lint && pnpm typecheck && pnpm test` | Block a commit when lint, types or either Vitest lane fails |
+| `pre-push` | `pnpm test && pnpm test:e2e` | Block a push when unit tests or the hermetic Playwright suite fails |
+
+The hooks work in non-interactive shells and CI; `pnpm install --frozen-lockfile` still runs `prepare` without failing. Local pushes need Chromium once:
+
+```bash
+pnpm exec playwright install --with-deps chromium
+```
+
+For an emergency, bypass the local hook with `git commit --no-verify` or `git push --no-verify`; CI still runs the full gate chain.
 
 ### Verifying the adapters
 
@@ -626,14 +648,24 @@ browser lane gates contrast for real (see [docs/a11y.md](docs/a11y.md)).
 
 `.github/workflows/ci.yml` runs on every push to `main` and on every pull request. It pins Node 22 and resolves pnpm through Corepack from the `packageManager` field in `package.json` (`pnpm@10.26.0`), so no version is passed by hand. It needs no secrets: every provider request is intercepted by `e2e/support/llm.ts`, so fork PRs run exactly like branches. A new push cancels the superseded run (`concurrency` with `cancel-in-progress`).
 
-| Job | What it runs | Fails when |
-|---|---|---|
-| `typecheck-unit` | `pnpm typecheck`, then `pnpm coverage:unit` (both Vitest projects) | a type error (before any test runs), a failing suite, or unit coverage below the `vitest.config.ts` thresholds — the failing metric and threshold are printed |
-| `e2e` | `pnpm coverage:e2e` — the whole hermetic Playwright suite with V8 coverage | a browser test still fails after the CI retries |
-| `a11y` | `pnpm test:a11y`, then `pnpm coverage:a11y` | any scan below 100%; the aggregate report names the rule, screen, project, theme and locale |
-| `report` | `pnpm coverage:summary` after the three jobs, plus the PR comment | never — it runs with `if: always()` so a red gate still publishes whatever reports exist |
+The gates run as one explicit sequential pipeline:
 
-**Required checks for branch protection:** `typecheck-unit`, `e2e`, `a11y` (the job names above). `report` is informational and does not need to be required.
+```
+lint → typecheck → unit → e2e → a11y → report (always) → deploy (workflow_run, main pushes only)
+```
+
+Each gate job `needs` the previous one. GitHub Actions' default skip propagation means a failed lint skips typecheck, unit, e2e and a11y; a failed unit skips e2e and a11y; a failed e2e skips a11y. No gate job uses `if: always()`; only the informational `report` job does, so a red gate still publishes whatever reports exist but CI concludes unsuccessfully and deploy is skipped.
+
+| Job | Needs | What it runs | Fails when |
+|---|---|---|---|
+| `lint` | — | `pnpm lint` | ESLint reports an error |
+| `typecheck` | `lint` | `pnpm typecheck` | TypeScript reports a type error |
+| `unit` | `typecheck` | `pnpm coverage:unit` (both Vitest projects) | a failing suite or unit coverage below the `vitest.config.ts` thresholds — the failing metric and threshold are printed |
+| `e2e` | `unit` | `pnpm coverage:e2e` — the whole hermetic Playwright suite with V8 coverage | a browser test still fails after the CI retries |
+| `a11y` | `e2e` | `pnpm test:a11y`, then `pnpm coverage:a11y` | any scan below 100%; the aggregate report names the rule, screen, project, theme and locale |
+| `report` | `lint`, `typecheck`, `unit`, `e2e`, `a11y` | `pnpm coverage:summary`, artifacts and the PR comment | never — it runs with `if: always()` so a red gate still publishes whatever reports exist |
+
+**Required checks for branch protection:** `lint`, `typecheck`, `unit`, `e2e`, `a11y` (the job names above). `report` is informational, does not deploy, and does not need to be required.
 
 ### Artifacts and retention
 
@@ -641,7 +673,7 @@ Every artifact is kept for 14 days.
 
 | Artifact | Produced by | Contents |
 |---|---|---|
-| `coverage-unit` | `typecheck-unit` | `coverage/unit` (text, HTML, lcov, json-summary) |
+| `coverage-unit` | `unit` | `coverage/unit` (text, HTML, lcov, json-summary) |
 | `coverage-e2e` | `e2e` | `coverage/e2e` |
 | `coverage-a11y` | `a11y` | `coverage/a11y` (`index.html` + `summary.json`) |
 | `a11y-records` | `a11y` | `test-results/a11y/*.json` — the raw per-scan records |
@@ -653,7 +685,7 @@ The `report` job appends `coverage/summary.md` to the run summary — unit %, E2
 
 ### Retries and timeouts
 
-`playwright.config.ts` already defines the CI policy: 1 retry locally, 2 in CI, `forbidOnly` on, 2 workers, a trace on the first retry, a screenshot on failure and video for failed tests. A retry-passed test stays visible in the HTML report, so flakiness is never hidden. The workflow adds bounded timeouts (20 min unit, 45 min E2E and a11y, 10 min report).
+`playwright.config.ts` already defines the CI policy: 1 retry locally, 2 in CI, `forbidOnly` on, 2 workers, a trace on the first retry, a screenshot on failure and video for failed tests. A retry-passed test stays visible in the HTML report, so flakiness is never hidden. The workflow adds bounded timeouts (10 min lint, 15 min typecheck, 20 min unit, 45 min e2e and a11y, 10 min report).
 
 ### Reproducing a red gate locally
 
@@ -661,8 +693,9 @@ Run the same commands in the same order:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm typecheck          # typecheck-unit
-pnpm coverage:unit      # typecheck-unit: both lanes, thresholds + jsdom a11y records
+pnpm lint               # lint
+pnpm typecheck          # typecheck
+pnpm coverage:unit      # unit: both lanes, thresholds + jsdom a11y records
 pnpm exec playwright install --with-deps chromium   # once, for the browser lanes
 pnpm coverage:e2e       # e2e: full suite, coverage, CI retries
 pnpm test:a11y          # a11y: jsdom + e2e/a11y*.spec.ts
@@ -682,7 +715,7 @@ Every green push to `main` publishes the built SPA to **https://saamanthacosta.g
 
 **Triggers and gates:**
 
-- `workflow_run` on **CI** completion — the deploy job runs only when the CI run for a `push` to `main` concluded `success`, and checks out that run's `workflow_run.head_sha`. A red `typecheck-unit`, `e2e` or `a11y` gate leaves CI unsuccessful, so no deploy runs and the previous deployment stays live.
+- `workflow_run` on **CI** completion — the deploy job runs only when the CI run for a `push` to `main` concluded `success`, and checks out that run's `workflow_run.head_sha`. A red `lint`, `typecheck`, `unit`, `e2e` or `a11y` gate leaves CI unsuccessful, so no deploy runs and the previous deployment stays live. The `report` job's `if: always()` is informational only and never makes a failing CI run deployable.
 - `workflow_dispatch` on `main` — rebuilds and deploys the current `main` commit without a new push.
 - Pull requests and feature-branch pushes run CI only; `deploy.yml` is never triggered for their PR runs and fork PRs cannot satisfy the push-to-`main` guard.
 - Deployments share one `pages` concurrency group with `cancel-in-progress: false`, so overlapping runs serialize and an older run cannot overwrite a newer deployment. `ci.yml` keeps its own per-ref `cancel-in-progress: true` behavior.
@@ -802,9 +835,13 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 ├── vite.config.ts
 ├── vitest.config.ts        # Vitest: `node` logic lane + `dom` jsdom component lane
 ├── playwright.config.ts    # Hermetic Playwright config: desktop + mobile Chromium, webServer
+├── eslint.config.js        # ESLint flat config (TS, React hooks, jsx-a11y)
+├── .husky/
+│   ├── pre-commit          # lint + typecheck + unit tests before commit
+│   └── pre-push            # unit + E2E tests before push
 ├── .github/
 │   └── workflows/
-│       ├── ci.yml          # CI gates: typecheck, unit + E2E coverage, 100% a11y, report
+│       ├── ci.yml          # Ordered CI gates: lint → typecheck → unit → e2e → a11y → report
 │       └── deploy.yml      # GitHub Pages deploy after green main CI or workflow_dispatch
 ├── public/
 │   └── .nojekyll           # Copied into dist/ so Pages serves the artifact verbatim
