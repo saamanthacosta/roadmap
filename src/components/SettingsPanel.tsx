@@ -137,6 +137,8 @@ export default function SettingsPanel({
   const hasSavedKey = settings.apiKey.trim().length > 0
   const inputClass =
     'w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-400'
+  const selectClass =
+    'min-h-11 w-full rounded border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100'
   const persistenceFailing = !storageAvailable || lastSavePersisted === false
 
   // Abort an in-flight test and drop any finished result. Called only from
@@ -279,7 +281,7 @@ export default function SettingsPanel({
           data-testid="settings-provider-select"
           value={draft.providerId}
           onChange={(e) => handleProviderChange(e.target.value)}
-          className={inputClass}
+          className={selectClass}
         >
           {providers.map((option) => (
             <option key={option.id} value={option.id}>

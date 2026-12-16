@@ -30,6 +30,34 @@ test.describe('settings', () => {
     await expect(gear).toBeFocused()
   })
 
+  test('provider select trigger has a 44px touch target and larger padding', async ({
+    app,
+  }) => {
+    await app.start({ settings: { apiKey: 'sk-test-1234' } })
+    await app.openSettings()
+
+    const metrics = await app
+      .page
+      .getByTestId('settings-provider-select')
+      .evaluate((element) => {
+        const rect = element.getBoundingClientRect()
+        const style = getComputedStyle(element)
+        return {
+          height: rect.height,
+          paddingLeft: parseFloat(style.paddingLeft),
+          paddingRight: parseFloat(style.paddingRight),
+          paddingTop: parseFloat(style.paddingTop),
+          paddingBottom: parseFloat(style.paddingBottom),
+        }
+      })
+
+    expect(metrics.height).toBeGreaterThanOrEqual(44)
+    expect(metrics.paddingLeft).toBeGreaterThanOrEqual(16)
+    expect(metrics.paddingRight).toBeGreaterThanOrEqual(16)
+    expect(metrics.paddingTop).toBeGreaterThanOrEqual(12)
+    expect(metrics.paddingBottom).toBeGreaterThanOrEqual(12)
+  })
+
   test('switching provider loads registry defaults and resets the saved key', async ({
     app,
   }) => {

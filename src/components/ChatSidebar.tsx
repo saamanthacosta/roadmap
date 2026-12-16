@@ -39,7 +39,7 @@ const rowButtonClass =
   'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 const iconButtonClass =
-  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-surface-muted hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+  'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-surface-muted hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 function PlusIcon() {
   return (
@@ -335,14 +335,14 @@ function SidebarBody({
                             data-testid="sidebar-session-menu"
                             aria-label={t('sidebar.sessionMenu')}
                             onKeyDown={handleMenuKeyDown}
-                            className="absolute right-0 top-full z-20 mt-1 min-w-[9rem] overflow-hidden rounded-lg border border-border bg-surface-raised py-1 shadow-lg"
+                            className="absolute right-0 top-full z-20 mt-1 min-w-[9rem] max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border bg-surface-raised py-1.5 shadow-lg"
                           >
                             <button
                               type="button"
                               role="menuitem"
                               data-testid="sidebar-session-rename-button"
                               onClick={() => beginRename(session)}
-                              className="block w-full px-3 py-2 text-left text-sm text-fg-body hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
+                              className="flex min-h-11 w-full items-center px-4 py-3 text-left text-sm text-fg-body hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
                             >
                               {t('sidebar.rename')}
                             </button>
@@ -354,7 +354,7 @@ function SidebarBody({
                                 setMenuId(null)
                                 setConfirmId(session.id)
                               }}
-                              className="block w-full px-3 py-2 text-left text-sm text-status-danger hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
+                              className="flex min-h-11 w-full items-center px-4 py-3 text-left text-sm text-status-danger hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
                             >
                               {t('sidebar.delete')}
                             </button>

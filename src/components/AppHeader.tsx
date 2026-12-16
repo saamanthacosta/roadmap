@@ -29,13 +29,16 @@ const buttonClass =
   'inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-600 transition hover:bg-white hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:outline-blue-400'
 
 const languageButtonClass =
-  'inline-flex h-9 items-center justify-center gap-1 rounded-lg px-2 text-gray-600 transition hover:bg-white hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:outline-blue-400'
+  'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-3 text-gray-600 transition hover:bg-white hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:outline-blue-400'
+
+const themeButtonClass =
+  'inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-white hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:outline-blue-400'
 
 const menuClass =
-  'absolute right-0 top-full z-20 mt-1 min-w-[10rem] overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-800 dark:bg-gray-900'
+  'absolute right-0 top-full z-20 mt-1 min-w-[10rem] max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-gray-200 bg-white py-1.5 shadow-lg dark:border-gray-800 dark:bg-gray-900'
 
 const itemClass = (selected: boolean) =>
-  `flex cursor-pointer items-center gap-2 px-3 py-2 text-sm outline-none focus-visible:bg-gray-100 dark:focus-visible:bg-gray-800 ${
+  `flex min-h-11 cursor-pointer items-center gap-2 px-4 py-3 text-sm outline-none focus-visible:bg-gray-100 dark:focus-visible:bg-gray-800 ${
     selected
       ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200'
       : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800'
@@ -371,7 +374,7 @@ export default function AppHeader({
                       className={itemClass(selected)}
                     >
                       <LocaleFlag locale={option} />
-                      <span className="flex-1">{option}</span>
+                      <span className="min-w-0 flex-1 break-words">{option}</span>
                       {selected && <CheckIcon />}
                     </li>
                   )
@@ -392,7 +395,7 @@ export default function AppHeader({
               aria-controls={openMenu === 'theme' ? themeMenuId : undefined}
               aria-label={t('header.themeTrigger', { theme: t(THEME_LABEL_KEYS[mode]) })}
               title={t('header.theme')}
-              className={buttonClass}
+              className={themeButtonClass}
             >
               <ThemeIcon mode={mode} />
             </button>
@@ -434,7 +437,7 @@ export default function AppHeader({
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center">
                         <ThemeIcon mode={option} />
                       </span>
-                      <span className="flex-1">{t(THEME_LABEL_KEYS[option])}</span>
+                      <span className="min-w-0 flex-1 break-words">{t(THEME_LABEL_KEYS[option])}</span>
                       {selected && <CheckIcon />}
                     </li>
                   )

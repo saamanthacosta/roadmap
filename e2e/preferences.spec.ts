@@ -5,10 +5,26 @@
  * English or Portuguese copy and no styling class outside the documented
  * `dark` theme hook and drawer breakpoints.
  */
+import type { Locator } from '@playwright/test'
 import { LOCALE_STORAGE_KEY } from '../src/lib/i18n/locale'
 import { THEME_STORAGE_KEY } from '../src/lib/theme/theme'
 import { en, pt } from './support/copy'
 import { expect, test, roadmapSession } from './support/app'
+
+async function boxMetrics(locator: Locator) {
+  return locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const style = getComputedStyle(element)
+    return {
+      width: rect.width,
+      height: rect.height,
+      left: rect.left,
+      right: rect.right,
+      paddingLeft: parseFloat(style.paddingLeft),
+      paddingRight: parseFloat(style.paddingRight),
+    }
+  })
+}
 
 test.describe('preferences', () => {
   test('switches between EN-US and PT-BR and persists the choice', async ({ app }) => {
@@ -95,6 +111,73 @@ test.describe('preferences', () => {
     await app.page.keyboard.press('Escape')
     await expect(app.page.getByTestId('header-theme-menu')).toHaveCount(0)
     await expect(theme).toBeFocused()
+  })
+
+  test('dropdown triggers and option rows meet 44px targets with larger padding', async ({
+    app,
+  }) => {
+    await app.start({
+      sessions: [roadmapSession({ title: 'A deliberately long session title for narrow viewports' })],
+    })
+    const viewportWidth = app.viewport().width
+
+    const language = app.page.getByTestId('header-language-trigger')
+    const languageBox = await boxMetrics(language)
+    expect(languageBox.height).toBeGreaterThanOrEqual(44)
+    expect(languageBox.width).toBeGreaterThanOrEqual(44)
+    await language.click()
+    const languageMenu = app.page.getByTestId('header-language-menu')
+    await expect(languageMenu).toBeVisible()
+    const languageMenuBox = await boxMetrics(languageMenu)
+    expect(languageMenuBox.left).toBeGreaterThanOrEqual(0)
+    expect(languageMenuBox.right).toBeLessThanOrEqual(viewportWidth)
+    for (const option of await app.page.getByTestId('header-language-option').all()) {
+      const box = await boxMetrics(option)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.paddingLeft).toBeGreaterThanOrEqual(16)
+      expect(box.paddingRight).toBeGreaterThanOrEqual(16)
+    }
+    await app.page.keyboard.press('Escape')
+
+    const theme = app.page.getByTestId('header-theme-trigger')
+    const themeBox = await boxMetrics(theme)
+    expect(themeBox.height).toBeGreaterThanOrEqual(44)
+    expect(themeBox.width).toBeGreaterThanOrEqual(44)
+    await theme.click()
+    const themeMenu = app.page.getByTestId('header-theme-menu')
+    await expect(themeMenu).toBeVisible()
+    const themeMenuBox = await boxMetrics(themeMenu)
+    expect(themeMenuBox.left).toBeGreaterThanOrEqual(0)
+    expect(themeMenuBox.right).toBeLessThanOrEqual(viewportWidth)
+    for (const option of await app.page.getByTestId('header-theme-option').all()) {
+      const box = await boxMetrics(option)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.paddingLeft).toBeGreaterThanOrEqual(16)
+      expect(box.paddingRight).toBeGreaterThanOrEqual(16)
+    }
+    await app.page.keyboard.press('Escape')
+
+    await app.openSidebar()
+    const item = app.sessionItem('session-rust')
+    const trigger = item.getByTestId('sidebar-session-menu-trigger')
+    const triggerBox = await boxMetrics(trigger)
+    expect(triggerBox.height).toBeGreaterThanOrEqual(44)
+    expect(triggerBox.width).toBeGreaterThanOrEqual(44)
+    await trigger.click()
+    const sessionMenu = item.getByTestId('sidebar-session-menu')
+    await expect(sessionMenu).toBeVisible()
+    const sessionMenuBox = await boxMetrics(sessionMenu)
+    expect(sessionMenuBox.left).toBeGreaterThanOrEqual(0)
+    expect(sessionMenuBox.right).toBeLessThanOrEqual(viewportWidth)
+    for (const testId of [
+      'sidebar-session-rename-button',
+      'sidebar-session-delete-button',
+    ]) {
+      const box = await boxMetrics(item.getByTestId(testId))
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.paddingLeft).toBeGreaterThanOrEqual(16)
+      expect(box.paddingRight).toBeGreaterThanOrEqual(16)
+    }
   })
 
   test('mobile drawers close on Escape and scope duplicate test ids', async ({ app }) => {
