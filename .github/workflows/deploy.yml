@@ -40,6 +40,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      # deploy-pages reads the uploaded artifact metadata via the Actions API.
+      actions: read
       pages: write
       id-token: write
     environment:
