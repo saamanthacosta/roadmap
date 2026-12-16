@@ -18,6 +18,21 @@ function openSseResponse(token: string): Response {
   return { ok: true, status: 200, body } as unknown as Response
 }
 
+/** A complete SSE response with one text frame followed by the done sentinel. */
+function sseDoneResponse(content: string): Response {
+  const encoder = new TextEncoder()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(
+        encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`),
+      )
+      controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+      controller.close()
+    },
+  })
+  return { ok: true, status: 200, body } as unknown as Response
+}
+
 function app() {
   return renderWithProviders(<App />, {
     storage: { [LLM_SETTINGS_STORAGE_KEY]: settingsPayload(compatibleSettings) },
@@ -60,6 +75,35 @@ describe('App', () => {
       expect(screen.getByTestId('composer-send-button')).toBeInTheDocument()
     })
     expect(screen.getByTestId('stream-status')).toHaveAttribute('data-phase', 'stopped')
+  })
+
+  it('renders readable fallback prose as Markdown while keeping user text and raw reply intact', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        sseDoneResponse('**Why we use TestClient:** FastAPI ships `TestClient` for tests.'),
+      ),
+    )
+    const { user, container } = app()
+
+    await user.type(screen.getByTestId('composer-input'), '**Explain** `TestClient`{Enter}')
+    expect(await screen.findByTestId('turn-warning')).toBeInTheDocument()
+
+    const turns = screen.getAllByTestId('chat-message')
+    const userTurn = turns.find((turn) => turn.dataset.role === 'user')
+    const assistantTurn = turns.find((turn) => turn.dataset.role === 'assistant')
+
+    expect(assistantTurn?.querySelector('strong')).toHaveTextContent('Why we use TestClient:')
+    expect(assistantTurn?.querySelector('code')).toHaveTextContent('TestClient')
+    expect(assistantTurn?.querySelector('[data-testid="chat-raw-reply"]')).toHaveTextContent(
+      '**Why we use TestClient:**',
+    )
+
+    expect(userTurn).toHaveTextContent('**Explain** `TestClient`')
+    expect(userTurn?.querySelector('strong')).toBeNull()
+    expect(userTurn?.querySelector('code')).toBeNull()
+
+    await expectNoA11yViolations(container, { name: 'app/invalid-markdown-fallback' })
   })
 
   it('warns when the selected provider needs a key', async () => {

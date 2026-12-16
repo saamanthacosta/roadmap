@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import RoadmapNodeChat from '@/components/roadmap/RoadmapNodeChat'
+import type { RoadmapChatMessage } from '@/hooks/streaming/use-chat-stream'
 import { act, renderWithProviders, screen, waitFor } from '@/tests/render'
 import { compatibleSettings, sampleRoadmap } from '@/tests/fixtures'
 import { expectNoA11yViolations } from '@/tests/a11y'
@@ -186,6 +187,82 @@ describe('RoadmapNodeChat', () => {
       expect(screen.getByTestId('node-chat-send-button')).toBeInTheDocument()
     })
     expect(screen.getByTestId('stream-status')).toHaveAttribute('data-phase', 'stopped')
+  })
+
+  it('renders assistant replies as Markdown while keeping user messages plain text', async () => {
+    const messages: RoadmapChatMessage[] = [
+      { role: 'user', content: '**Explain** `this` step' },
+      {
+        role: 'assistant',
+        content: [
+          '**Why we use TestClient:** FastAPI ships `TestClient`.',
+          '',
+          '- It mimics requests',
+          '- It stays in-process',
+          '',
+          '```python',
+          'def test_app():',
+          '    assert TestClient(app)',
+          '```',
+        ].join('\n'),
+      },
+    ]
+    const { container } = renderWithProviders(
+      <RoadmapNodeChat
+        roadmap={sampleRoadmap}
+        node={sampleRoadmap.nodes[1]}
+        settings={compatibleSettings}
+        isConfigured
+        messages={messages}
+        onMessagesChange={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    )
+
+    const assistant = container.querySelector(
+      '[data-testid="node-chat-message"][data-role="assistant"]',
+    )
+    const user = container.querySelector(
+      '[data-testid="node-chat-message"][data-role="user"]',
+    )
+
+    expect(assistant?.querySelector('strong')).toHaveTextContent('Why we use TestClient:')
+    expect(assistant?.querySelector('code')).toHaveTextContent('TestClient')
+    expect(assistant?.querySelectorAll('li')).toHaveLength(2)
+    expect(assistant?.querySelector('pre')).toHaveTextContent('assert TestClient(app)')
+
+    expect(user).toHaveTextContent('**Explain** `this` step')
+    expect(user?.querySelector('strong')).toBeNull()
+    expect(user?.querySelector('code')).toBeNull()
+
+    await expectNoA11yViolations(container, { name: 'node-chat/markdown' })
+  })
+
+  it('renders Markdown in an error-partial reply alongside the error notice', () => {
+    const messages: RoadmapChatMessage[] = [
+      {
+        role: 'assistant',
+        content: 'Partial **explanation** with `code`',
+        streamStatus: 'error',
+        errorCode: 'network',
+      },
+    ]
+    const { container } = renderWithProviders(
+      <RoadmapNodeChat
+        roadmap={sampleRoadmap}
+        node={sampleRoadmap.nodes[1]}
+        settings={compatibleSettings}
+        isConfigured
+        messages={messages}
+        onMessagesChange={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('explanation').tagName).toBe('STRONG')
+    expect(screen.getByText('code', { selector: 'code' })).toBeInTheDocument()
+    expect(screen.getByTestId('turn-error')).toBeInTheDocument()
+    expect(container.querySelector('[data-testid="node-chat-message"]')).toBeInTheDocument()
   })
 
   it('shows the unconfigured notice instead of enabling send', async () => {

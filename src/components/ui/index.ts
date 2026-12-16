@@ -33,4 +33,7 @@ export type {
   DialogSize,
 } from './BaseDialog'
 
+export { BaseMarkdown, safeMarkdownUrl } from './BaseMarkdown'
+export type { BaseMarkdownProps } from './BaseMarkdown'
+
 export * from './styles'

@@ -28,6 +28,7 @@ import TurnNotice from '@/components/chat/TurnNotice'
 import {
   BaseButton,
   BaseIconButton,
+  BaseMarkdown,
   BaseTextarea,
   BaseTypography,
 } from '@/components/ui'
@@ -236,7 +237,11 @@ export default function RoadmapNodeChat({
                   {streamStatus === 'error' ? (
                     <div className="space-y-2">
                       {message.content ? (
-                        <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                        isUser ? (
+                          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                        ) : (
+                          <BaseMarkdown content={message.content} />
+                        )
                       ) : null}
                       <TurnNotice
                         variant="error"
@@ -250,7 +255,11 @@ export default function RoadmapNodeChat({
                   ) : (
                     <div className="space-y-2">
                       {message.content ? (
-                        <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                        isUser ? (
+                          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                        ) : (
+                          <BaseMarkdown content={message.content} />
+                        )
                       ) : null}
                       {isStreamProgressPhase(phase) ? (
                         <StreamingStatus phase={phase} label={t(PROGRESS_KEYS[phase])} />

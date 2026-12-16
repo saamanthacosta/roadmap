@@ -187,3 +187,35 @@ export const listboxOptionClass = (selected: boolean): string =>
 
 /** 44px touch-target sizing for menu items and compact controls. */
 export const touchTargetClass = 'min-h-11 min-w-11'
+
+/** Token-based element styles for `BaseMarkdown`. */
+export const markdownClasses = {
+  root: 'min-w-0 max-w-full break-words space-y-2 text-sm leading-relaxed text-fg-body',
+  paragraph: 'my-0 break-words',
+  h1: 'mb-1 mt-3 break-words text-lg font-semibold text-fg first:mt-0',
+  h2: 'mb-1 mt-3 break-words text-base font-semibold text-fg first:mt-0',
+  h3: 'mb-1 mt-2 break-words text-sm font-semibold text-fg first:mt-0',
+  h4: 'mb-1 mt-2 break-words text-sm font-semibold text-fg first:mt-0',
+  h5: 'mb-1 mt-2 break-words text-xs font-semibold uppercase tracking-wide text-fg-muted first:mt-0',
+  h6: 'mb-1 mt-2 break-words text-xs font-semibold uppercase tracking-wide text-fg-muted first:mt-0',
+  strong: 'font-semibold text-fg',
+  emphasis: 'italic',
+  inlineCode:
+    'break-words rounded bg-surface-raised px-1 py-0.5 font-mono text-xs text-fg',
+  codeBlock:
+    'my-2 min-w-0 max-w-full overflow-hidden rounded-md border border-border bg-surface-raised',
+  codeLanguage:
+    'block border-b border-border px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide text-fg-muted',
+  pre: 'max-w-full overflow-x-auto p-3 text-xs leading-relaxed [&>code]:whitespace-pre [&>code]:break-normal [&>code]:bg-transparent [&>code]:p-0 [&>code]:font-mono [&>code]:text-xs [&>code]:text-fg-body',
+  list: 'my-1 space-y-1 pl-5',
+  listItem: 'min-w-0 break-words [&>p]:my-0 [&>ul]:mt-1 [&>ol]:mt-1',
+  blockquote:
+    'my-2 border-l-2 border-border pl-3 italic text-fg-muted [&>p]:my-0',
+  link: 'break-words text-accent-strong underline underline-offset-2 hover:text-accent',
+  hr: 'my-3 border-border',
+  tableWrapper: 'my-2 min-w-0 max-w-full overflow-x-auto',
+  table: 'w-full border-collapse text-left text-xs',
+  th: 'border border-border bg-surface-raised px-2 py-1 font-semibold text-fg',
+  td: 'border border-border px-2 py-1 align-top text-fg-body',
+  image: 'max-w-full rounded',
+} as const

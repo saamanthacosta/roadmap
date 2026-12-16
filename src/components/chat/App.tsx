@@ -10,6 +10,7 @@ import TurnNotice from './TurnNotice'
 import {
   BaseButton,
   BaseIconButton,
+  BaseMarkdown,
   BaseTextarea,
   BaseTypography,
 } from '@/components/ui'
@@ -309,7 +310,7 @@ export default function App() {
                       // the turn that produced them.
                       <div className="space-y-2">
                         <TurnNotice variant="warning" />
-                        <p className="whitespace-pre-wrap">{msg.content}</p>
+                        <BaseMarkdown content={msg.content} />
                         <RawReply content={msg.content} reason={msg.roadmapError} />
                       </div>
                     ) : phase === 'error' ? (
@@ -335,7 +336,7 @@ export default function App() {
                     ) : (
                       // Ready always carries a roadmap; keep a text fallback for
                       // any unexpected combination instead of a blank bubble.
-                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      <BaseMarkdown content={msg.content} />
                     )}
                   </div>
                 )
