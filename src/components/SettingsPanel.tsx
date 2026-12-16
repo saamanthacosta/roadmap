@@ -30,7 +30,14 @@ import {
   maskKey,
   type LlmSettings,
 } from '../lib/settings/llm-settings'
-import { NoticeIcon } from './TurnNotice'
+import {
+  BaseButton,
+  BaseInput,
+  BaseNotice,
+  BaseSelect,
+  BaseTypography,
+  NoticeIcon,
+} from './ui'
 
 /** Latency rendered with one decimal, matching the `{seconds}` copy. */
 function formatSeconds(latencyMs: number): string {
@@ -63,7 +70,6 @@ export default function SettingsPanel({
   const { t } = useI18n()
   const providers = useMemo(() => listProviders(), [])
   const apiKeyLabelId = `settings-api-key-label-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const baseUrlHelpId = `settings-base-url-help-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const [draft, setDraft] = useState<LlmSettings>(settings)
   // Last `settings` prop seen: a draft field still equal to it was not edited.
   const baselineRef = useRef<LlmSettings>(settings)
@@ -135,10 +141,6 @@ export default function SettingsPanel({
 
   const provider = getProvider(draft.providerId)
   const hasSavedKey = settings.apiKey.trim().length > 0
-  const inputClass =
-    'w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-400'
-  const selectClass =
-    'min-h-11 w-full rounded border border-gray-300 bg-white px-4 py-3 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100'
   const persistenceFailing = !storageAvailable || lastSavePersisted === false
 
   // Abort an in-flight test and drop any finished result. Called only from
@@ -223,16 +225,18 @@ export default function SettingsPanel({
     onClearKey()
   }
 
-  const saveButtonClass =
+  const saveVariant =
     saveState === 'saved'
-      ? 'bg-status-success text-surface-raised motion-safe:animate-save-pop'
+      ? 'success'
       : saveState === 'error'
-        ? `border-status-danger bg-status-danger/10 text-status-danger${
-            shaking ? ' motion-safe:animate-save-shake' : ''
-          }`
-        : canSave
-          ? 'bg-blue-600 text-white'
-          : 'cursor-not-allowed bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
+        ? 'danger-soft'
+        : 'primary'
+  const saveAnimationClass =
+    saveState === 'saved'
+      ? 'motion-safe:animate-save-pop'
+      : saveState === 'error' && shaking
+        ? 'motion-safe:animate-save-shake'
+        : ''
   // The draft becomes clean a tick after a successful save; hide the cue from
   // the confirmation render onward instead of flashing it away.
   const showDirtyCue = dirty && saveState !== 'saved'
@@ -246,77 +250,83 @@ export default function SettingsPanel({
   return (
     <div data-testid="settings-panel" className="space-y-3">
       {persistenceFailing && (
-        <p
-          data-testid="settings-storage-notice"
+        <BaseNotice
+          as="p"
+          variant="warning"
+          size="sm"
           role="status"
-          className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+          data-testid="settings-storage-notice"
         >
           {t('settings.storageBlocked')}
-        </p>
+        </BaseNotice>
       )}
 
       {externalUpdate && (
-        <div
-          data-testid="settings-external-update-notice"
+        <BaseNotice
+          variant="info"
+          size="sm"
           role="status"
-          className="rounded border border-blue-300 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-200"
+          data-testid="settings-external-update-notice"
         >
           <p>
             {dirty ? t('settings.externalUpdateDirty') : t('settings.externalUpdate')}
           </p>
-          <button
+          <BaseButton
             type="button"
+            variant="unstyled"
+            size="none"
             data-testid="settings-dismiss-update-button"
             onClick={onDismissExternalUpdate}
-            className="mt-1 font-medium underline"
+            className="mt-1 font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {t('settings.dismiss')}
-          </button>
-        </div>
+          </BaseButton>
+        </BaseNotice>
       )}
 
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.provider')}</span>
-        <select
-          data-testid="settings-provider-select"
-          value={draft.providerId}
-          onChange={(e) => handleProviderChange(e.target.value)}
-          className={selectClass}
-        >
-          {providers.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <BaseSelect
+        data-testid="settings-provider-select"
+        label={t('settings.provider')}
+        value={draft.providerId}
+        onChange={(e) => handleProviderChange(e.target.value)}
+      >
+        {providers.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </BaseSelect>
 
       <div role="group" aria-labelledby={apiKeyLabelId}>
-        <span
+        <BaseTypography
+          as="span"
+          variant="label"
           id={apiKeyLabelId}
-          className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
+          className="mb-1 block"
         >
           {t('settings.apiKey')}
-        </span>
+        </BaseTypography>
         {hasSavedKey ? (
           <div className="flex flex-wrap items-center gap-2">
             <code
               data-testid="settings-masked-key"
-              className="min-w-0 break-all rounded bg-gray-100 px-2 py-1 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="min-w-0 break-all rounded bg-surface-muted px-2 py-1 text-sm text-fg-body"
             >
               {maskKey(settings.apiKey)}
             </code>
-            <button
+            <BaseButton
               type="button"
+              variant="unstyled"
+              size="none"
               data-testid="settings-clear-key-button"
               onClick={handleClearKey}
-              className="shrink-0 whitespace-nowrap text-sm font-medium text-red-600 underline dark:text-red-400"
+              className="shrink-0 whitespace-nowrap text-sm font-medium text-status-danger underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               {t('settings.clearKey')}
-            </button>
+            </BaseButton>
           </div>
         ) : (
-          <input
+          <BaseInput
             type="password"
             data-testid="settings-api-key-input"
             aria-labelledby={apiKeyLabelId}
@@ -331,82 +341,87 @@ export default function SettingsPanel({
                 : t('settings.proxyTokenPlaceholder')
             }
             autoComplete="off"
-            className={inputClass}
           />
         )}
       </div>
 
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.model')}</span>
-        <input
-          type="text"
-          data-testid="settings-model-input"
-          value={draft.model}
-          onChange={(e) => {
-            resetTest()
-            setDraft({ ...draft, model: e.target.value })
-          }}
-          className={inputClass}
-        />
-      </label>
+      <BaseInput
+        label={t('settings.model')}
+        type="text"
+        data-testid="settings-model-input"
+        value={draft.model}
+        onChange={(e) => {
+          resetTest()
+          setDraft({ ...draft, model: e.target.value })
+        }}
+      />
 
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('settings.baseUrl')}</span>
-        <input
-          type="text"
-          data-testid="settings-base-url-input"
-          aria-describedby={baseUrlHelpId}
-          aria-invalid={
-            testState === 'failure' && testResult && !testResult.ok && testResult.code === 'network'
-              ? true
-              : undefined
-          }
-          value={draft.baseUrl}
-          onChange={(e) => {
-            resetTest()
-            setDraft({ ...draft, baseUrl: e.target.value })
-          }}
-          placeholder={provider.defaultBaseUrl}
-          className={inputClass}
-        />
-        <span id={baseUrlHelpId} className="mt-1 block text-xs text-fg-muted">
-          {t('settings.baseUrlHelperPrefix', { baseUrl: provider.defaultBaseUrl })}
-          <code>/openai/v1</code>, <code>/anthropic/v1</code>
-          {t('settings.baseUrlHelperOr')}
-          <code>/compat/v1</code>
-          {t('settings.baseUrlHelperSuffix')}
-        </span>
-      </label>
+      <BaseInput
+        label={t('settings.baseUrl')}
+        type="text"
+        data-testid="settings-base-url-input"
+        aria-invalid={
+          testState === 'failure' && testResult && !testResult.ok && testResult.code === 'network'
+            ? true
+            : undefined
+        }
+        value={draft.baseUrl}
+        onChange={(e) => {
+          resetTest()
+          setDraft({ ...draft, baseUrl: e.target.value })
+        }}
+        placeholder={provider.defaultBaseUrl}
+        helperText={
+          <>
+            {t('settings.baseUrlHelperPrefix', { baseUrl: provider.defaultBaseUrl })}
+            <code>/openai/v1</code>, <code>/anthropic/v1</code>
+            {t('settings.baseUrlHelperOr')}
+            <code>/compat/v1</code>
+            {t('settings.baseUrlHelperSuffix')}
+          </>
+        }
+      />
 
-      <p className="text-xs text-fg-muted">{t('settings.storageNote')}</p>
+      <BaseTypography as="p" variant="caption">
+        {t('settings.storageNote')}
+      </BaseTypography>
 
       <div className="mt-1 flex flex-wrap items-center justify-end gap-3">
         {showDirtyCue && (
-          <span
+          <BaseTypography
+            as="span"
+            variant="caption"
             data-testid="settings-unsaved-indicator"
-            className="flex items-center gap-1.5 text-xs font-medium text-fg-muted motion-safe:animate-fade-in"
+            className="flex items-center gap-1.5 font-medium motion-safe:animate-fade-in"
           >
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
             {t('settings.unsaved')}
-          </span>
+          </BaseTypography>
         )}
-        <button
+        <BaseButton
           type="button"
+          variant="secondary"
+          size="md"
           onClick={() => void handleTest()}
           disabled={testState === 'testing'}
-          aria-busy={testState === 'testing'}
+          loading={testState === 'testing'}
           data-testid="settings-test-button"
-          className="rounded border border-border bg-surface-raised px-4 py-2 text-sm font-medium text-fg-body transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
         >
           {testState === 'testing' ? t('settings.testing') : t('settings.test')}
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
           type="button"
+          variant={saveVariant}
+          size="md"
           data-testid="settings-save-button"
           onClick={handleSave}
           disabled={!canSave || saveState === 'saved'}
           onAnimationEnd={() => setShaking(false)}
-          className={`rounded border border-transparent px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed ${saveButtonClass}`}
+          className={`${saveAnimationClass} ${
+            saveState === 'idle' && !canSave
+              ? 'disabled:bg-surface-muted disabled:text-fg-muted disabled:opacity-100'
+              : ''
+          }`}
         >
           {saveState === 'saved' ? (
             <>
@@ -416,40 +431,45 @@ export default function SettingsPanel({
           ) : (
             t('settings.save')
           )}
-        </button>
+        </BaseButton>
       </div>
 
       {testState === 'testing' && (
-        <p
+        <BaseNotice
+          as="p"
+          variant="neutral"
+          size="md"
           role="status"
           aria-live="polite"
           data-testid="settings-test-pending"
-          className="rounded-md border border-border bg-surface-muted p-3 text-sm text-fg-body"
         >
           {t('settings.testing')}
-        </p>
+        </BaseNotice>
       )}
 
       {testState === 'success' && testResult?.ok && (
-        <p
+        <BaseNotice
+          as="p"
+          variant="success"
+          size="md"
           role="status"
           aria-live="polite"
           data-testid="settings-test-success"
-          className="rounded-md border border-status-success/40 bg-status-success/10 p-3 text-sm text-status-success"
         >
           <span aria-hidden="true">✓ </span>
           {t('settings.testSuccess', {
             model: testResult.model,
             seconds: formatSeconds(testResult.latencyMs),
           })}
-        </p>
+        </BaseNotice>
       )}
 
       {testState === 'failure' && testResult && !testResult.ok && failureHint && (
-        <div
+        <BaseNotice
+          variant="error"
+          size="md"
           role="alert"
           data-testid="settings-test-failure"
-          className="rounded-md border border-status-danger/40 bg-status-danger/10 p-3 text-sm text-status-danger"
         >
           <p className="flex items-start gap-2 font-medium">
             <NoticeIcon className="mt-0.5 h-4 w-4 shrink-0" />
@@ -473,16 +493,23 @@ export default function SettingsPanel({
               </pre>
             </details>
           )}
-        </div>
+        </BaseNotice>
       )}
 
-      <p role="status" aria-live="polite" data-testid="settings-save-status" className="sr-only">
+      <BaseTypography
+        as="p"
+        variant="plain"
+        role="status"
+        aria-live="polite"
+        data-testid="settings-save-status"
+        className="sr-only"
+      >
         {saveState === 'saved'
           ? t('settings.saved')
           : saveState === 'error'
             ? t('settings.saveFailed')
             : ''}
-      </p>
+      </BaseTypography>
     </div>
   )
 }

@@ -2,9 +2,9 @@
  * Chat session sidebar.
  *
  * At `md` and above it is a fixed column beside the transcript; below `md` the
- * same list opens as a native `<dialog>` drawer. Native `showModal()` gives the
- * drawer a backdrop, Escape-to-close, focus trapping and focus restoration to
- * the header toggle for free, mirroring `SettingsModal`.
+ * same list opens as a `BaseDialog` left-side drawer. Native `showModal()` gives
+ * the drawer a backdrop, Escape-to-close, focus trapping and focus restoration
+ * to the header toggle for free, mirroring `SettingsModal`.
  *
  * The list owns its own vertical scroll while the document stays locked. Each
  * session is a select button with `aria-current` for the active one, plus a
@@ -13,6 +13,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { ChatSession } from '../lib/chat/sessions'
 import { useI18n } from '../lib/i18n/i18n-context'
+import {
+  BaseButton,
+  BaseDialog,
+  BaseIconButton,
+  BaseInput,
+  BaseNotice,
+  BaseTypography,
+  cx,
+  popoverClass,
+} from './ui'
 
 export interface ChatSidebarProps {
   /** Listed sessions only, newest first. */
@@ -37,9 +47,6 @@ export interface ChatSidebarProps {
 
 const rowButtonClass =
   'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
-
-const iconButtonClass =
-  'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-surface-muted hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 function PlusIcon() {
   return (
@@ -201,33 +208,46 @@ function SidebarBody({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 p-3">
-        <button
+        <BaseButton
           type="button"
+          variant="secondary"
+          size="lg"
           data-testid="sidebar-new-session-button"
           onClick={() => {
             onCreate()
             onNavigate()
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 py-2 text-sm font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="w-full"
         >
           <PlusIcon />
           {t('sidebar.newChat')}
-        </button>
+        </BaseButton>
       </div>
 
       {!storageAvailable && (
-        <p
+        <BaseNotice
+          as="p"
+          variant="warning"
+          size="xs"
+          bordered={false}
           role="status"
           data-testid="sidebar-storage-warning"
-          className="mx-3 mb-2 shrink-0 rounded-md bg-status-warning/10 px-2 py-1.5 text-xs text-status-warning"
+          className="mx-3 mb-2 shrink-0"
         >
           {t('sidebar.persistenceWarning')}
-        </p>
+        </BaseNotice>
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
         {sessions.length === 0 ? (
-          <p data-testid="sidebar-empty" className="px-2 py-6 text-center text-xs text-fg-muted">{t('sidebar.empty')}</p>
+          <BaseTypography
+            as="p"
+            variant="caption"
+            data-testid="sidebar-empty"
+            className="px-2 py-6 text-center"
+          >
+            {t('sidebar.empty')}
+          </BaseTypography>
         ) : (
           <ul
             ref={listRef}
@@ -246,7 +266,7 @@ function SidebarBody({
               return (
                 <li key={session.id} data-testid="sidebar-session-item" data-session-id={session.id} className="relative">
                   {renaming ? (
-                    <input
+                    <BaseInput
                       autoFocus
                       value={draftTitle}
                       data-testid="sidebar-rename-input"
@@ -262,7 +282,6 @@ function SidebarBody({
                           cancelRename()
                         }
                       }}
-                      className="w-full rounded-lg border border-accent bg-surface px-2 py-2 text-sm text-fg focus:outline-none focus:ring-2 focus:ring-accent"
                     />
                   ) : confirming ? (
                     <div
@@ -276,22 +295,24 @@ function SidebarBody({
                         {t('sidebar.deleteConfirmBody', { title })}
                       </p>
                       <div className="mt-2 flex justify-end gap-1">
-                        <button
+                        <BaseButton
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           data-testid="sidebar-delete-cancel-button"
                           onClick={() => setConfirmId(null)}
-                          className="rounded-md px-2 py-1 font-medium text-fg-body hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         >
                           {t('sidebar.cancel')}
-                        </button>
-                        <button
+                        </BaseButton>
+                        <BaseButton
                           type="button"
+                          variant="danger"
+                          size="xs"
                           data-testid="sidebar-delete-confirm-button"
                           onClick={() => confirmDelete(session.id)}
-                          className="rounded-md bg-status-danger px-2 py-1 font-medium text-surface-raised hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-danger"
                         >
                           {t('sidebar.delete')}
-                        </button>
+                        </BaseButton>
                       </div>
                     </div>
                   ) : (
@@ -302,20 +323,24 @@ function SidebarBody({
                           : 'text-fg-body hover:bg-surface-muted'
                       }`}
                     >
-                      <button
+                      <BaseButton
                         type="button"
+                        variant="unstyled"
+                        size="none"
                         data-session-select
                         data-testid="sidebar-session-select-button"
                         aria-current={active ? 'true' : undefined}
                         title={title}
                         onClick={() => choose(session.id)}
-                        className={rowButtonClass}
+                        className={`${rowButtonClass} !font-normal`}
                       >
                         <span className="min-w-0 flex-1 truncate">{title}</span>
-                      </button>
+                      </BaseButton>
                       <div className="relative shrink-0 pr-1">
-                        <button
+                        <BaseIconButton
                           type="button"
+                          variant="ghost"
+                          size="lg"
                           data-testid="sidebar-session-menu-trigger"
                           ref={(element) => {
                             menuTriggerRefs.current[session.id] = element
@@ -324,10 +349,9 @@ function SidebarBody({
                           aria-haspopup="menu"
                           aria-expanded={menuOpen}
                           onClick={() => setMenuId(menuOpen ? null : session.id)}
-                          className={iconButtonClass}
                         >
                           <EllipsisIcon />
-                        </button>
+                        </BaseIconButton>
                         {menuOpen && (
                           <div
                             ref={menuRef}
@@ -335,29 +359,36 @@ function SidebarBody({
                             data-testid="sidebar-session-menu"
                             aria-label={t('sidebar.sessionMenu')}
                             onKeyDown={handleMenuKeyDown}
-                            className="absolute right-0 top-full z-20 mt-1 min-w-[9rem] max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-border bg-surface-raised py-1.5 shadow-lg"
+                            className={cx(
+                              'absolute right-0 top-full min-w-[9rem] max-w-[calc(100vw-1rem)]',
+                              popoverClass,
+                            )}
                           >
-                            <button
+                            <BaseButton
                               type="button"
+                              variant="unstyled"
+                              size="none"
                               role="menuitem"
                               data-testid="sidebar-session-rename-button"
                               onClick={() => beginRename(session)}
-                              className="flex min-h-11 w-full items-center px-4 py-3 text-left text-sm text-fg-body hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
+                              className="flex min-h-11 w-full items-center px-4 py-3 text-left text-sm !font-normal text-fg-body hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
                             >
                               {t('sidebar.rename')}
-                            </button>
-                            <button
+                            </BaseButton>
+                            <BaseButton
                               type="button"
+                              variant="unstyled"
+                              size="none"
                               role="menuitem"
                               data-testid="sidebar-session-delete-button"
                               onClick={() => {
                                 setMenuId(null)
                                 setConfirmId(session.id)
                               }}
-                              className="flex min-h-11 w-full items-center px-4 py-3 text-left text-sm text-status-danger hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
+                              className="flex min-h-11 w-full items-center px-4 py-3 text-left text-sm !font-normal text-status-danger hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none"
                             >
                               {t('sidebar.delete')}
-                            </button>
+                            </BaseButton>
                           </div>
                         )}
                       </div>
@@ -379,14 +410,6 @@ export default function ChatSidebar({
   ...bodyProps
 }: ChatSidebarProps) {
   const { t } = useI18n()
-  const dialogRef = useRef<HTMLDialogElement>(null)
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    else if (!open && dialog.open) dialog.close()
-  }, [open])
 
   return (
     <>
@@ -397,19 +420,18 @@ export default function ChatSidebar({
         <SidebarBody {...bodyProps} onNavigate={() => {}} />
       </aside>
 
-      <dialog
-        ref={dialogRef}
+      <BaseDialog
+        open={open}
+        onClose={onClose}
+        side="left"
+        drawerBelow="md"
         data-testid="sidebar-drawer"
         aria-label={t('sidebar.sessionsLabel')}
-        onClose={onClose}
-        onClick={(event) => {
-          // A click on the dialog itself (not its content) is a backdrop click.
-          if (event.target === event.currentTarget) dialogRef.current?.close()
-        }}
-        className="fixed inset-y-0 left-0 m-0 h-full max-h-none w-80 max-w-[85vw] rounded-none bg-surface-raised p-0 text-fg shadow-xl backdrop:bg-black/40 dark:backdrop:bg-black/70 md:hidden"
+        className="md:hidden"
+        bodyClassName="min-h-0 flex-1 overflow-hidden"
       >
-        {open && <SidebarBody {...bodyProps} onNavigate={onClose} />}
-      </dialog>
+        <SidebarBody {...bodyProps} onNavigate={onClose} />
+      </BaseDialog>
     </>
   )
 }
