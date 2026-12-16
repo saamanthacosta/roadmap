@@ -25,6 +25,12 @@ import {
 } from '../lib/streaming/use-chat-stream'
 import StreamingStatus from './StreamingStatus'
 import TurnNotice from './TurnNotice'
+import {
+  BaseButton,
+  BaseIconButton,
+  BaseTextarea,
+  BaseTypography,
+} from './ui'
 
 /** Distance from the bottom (px) that still counts as “following” the stream. */
 const STICK_THRESHOLD = 120
@@ -170,8 +176,12 @@ export default function RoadmapNodeChat({
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="node-chat">
       <div className="shrink-0 px-4 pt-4">
-        <h3 className="text-sm font-semibold text-fg">{t('nodeChat.title')}</h3>
-        <p className="mt-1 text-xs text-fg-muted">{t('nodeChat.intro')}</p>
+        <BaseTypography as="h3" variant="titleSm">
+          {t('nodeChat.title')}
+        </BaseTypography>
+        <BaseTypography as="p" variant="caption" className="mt-1">
+          {t('nodeChat.intro')}
+        </BaseTypography>
       </div>
 
       <div
@@ -185,16 +195,18 @@ export default function RoadmapNodeChat({
             {STARTER_KEYS.map((key) => {
               const prompt = t(key)
               return (
-                <button
+                <BaseButton
                   key={key}
                   type="button"
+                  variant="unstyled"
+                  size="none"
                   data-testid="node-chat-starter-button"
                   data-starter-key={key}
                   onClick={() => chooseStarter(prompt)}
-                  className="rounded-md border border-border bg-surface-muted px-3 py-2 text-left text-sm text-fg-body transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="rounded-md border border-border bg-surface-muted px-3 py-2 text-left text-sm !font-normal text-fg-body transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   {prompt}
-                </button>
+                </BaseButton>
               )
             })}
           </div>
@@ -211,9 +223,9 @@ export default function RoadmapNodeChat({
                 data-role={message.role}
                 className={isUser ? 'flex flex-col items-end gap-1' : 'flex flex-col items-start gap-1'}
               >
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
+                <BaseTypography as="span" variant="fine">
                   {isUser ? t('chat.you') : providerLabel}
-                </span>
+                </BaseTypography>
                 <div
                   className={
                     isUser
@@ -254,7 +266,7 @@ export default function RoadmapNodeChat({
 
       <div className="shrink-0 border-t border-border p-3">
         <div className="flex items-end gap-2 rounded-xl border border-border bg-surface-raised p-2 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent">
-          <textarea
+          <BaseTextarea
             ref={composerRef}
             rows={1}
             data-testid="node-chat-input"
@@ -264,48 +276,60 @@ export default function RoadmapNodeChat({
             disabled={!isConfigured}
             aria-label={t('nodeChat.composerAria')}
             placeholder={t('nodeChat.placeholder')}
-            className="max-h-[120px] w-full min-w-0 resize-none overflow-y-auto break-words bg-transparent px-2 py-2 text-sm leading-5 text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            variant="composer"
+            className="max-h-[120px] overflow-y-auto"
           />
           {streaming ? (
-            <button
+            <BaseIconButton
               type="button"
+              variant="secondary"
+              shape="circle"
+              size="md"
               data-testid="node-chat-stop-button"
               onClick={stop}
               aria-label={t('nodeChat.stop')}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-fg transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
                 <rect x="6" y="6" width="12" height="12" rx="2" />
               </svg>
-            </button>
+            </BaseIconButton>
           ) : (
-            <button
+            <BaseIconButton
               type="button"
+              variant="primary"
+              shape="circle"
+              size="md"
               data-testid="node-chat-send-button"
               onClick={handleSend}
               disabled={!canSend}
               aria-label={t('nodeChat.send')}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-surface-raised transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-fg-muted"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
                 <path d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z" />
               </svg>
-            </button>
+            </BaseIconButton>
           )}
         </div>
         {!isConfigured && (
-          <p data-testid="node-chat-unconfigured" className="mt-2 text-sm text-status-warning">
+          <BaseTypography
+            as="p"
+            variant="plain"
+            data-testid="node-chat-unconfigured"
+            className="mt-2 text-sm text-status-warning"
+          >
             {t('composer.unconfiguredPrefix', { provider: providerLabel })}{' '}
-            <button
+            <BaseButton
               type="button"
+              variant="unstyled"
+              size="none"
               data-testid="node-chat-settings-button"
               onClick={onOpenSettings}
               className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
             >
               {t('composer.unconfiguredSettings')}
-            </button>{' '}
+            </BaseButton>{' '}
             {t('composer.unconfiguredSuffix')}
-          </p>
+          </BaseTypography>
         )}
       </div>
     </div>

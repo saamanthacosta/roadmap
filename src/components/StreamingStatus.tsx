@@ -9,6 +9,7 @@
 import { useI18n } from '../lib/i18n/i18n-context'
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import type { StreamProgressPhase } from '../lib/streaming/stream-phase'
+import { BaseTypography } from './ui'
 
 /** Progress phases. Terminal failures are rendered by `TurnNotice`, not here. */
 export type StreamingStatusPhase = StreamProgressPhase
@@ -41,7 +42,9 @@ export default function StreamingStatus({ phase, label }: StreamingStatusProps) 
   const active = ACTIVE_PHASES[phase]
 
   return (
-    <p
+    <BaseTypography
+      as="p"
+      variant="plain"
       role="status"
       aria-live="polite"
       aria-atomic="true"
@@ -58,6 +61,6 @@ export default function StreamingStatus({ phase, label }: StreamingStatusProps) 
         }`}
       />
       {label ?? t(LABEL_KEYS[phase])}
-    </p>
+    </BaseTypography>
   )
 }

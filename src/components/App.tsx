@@ -7,6 +7,12 @@ import StepSizeControl from './StepSizeControl'
 import StreamingStatus from './StreamingStatus'
 import StudyToolsPanel from './StudyToolsPanel'
 import TurnNotice from './TurnNotice'
+import {
+  BaseButton,
+  BaseIconButton,
+  BaseTextarea,
+  BaseTypography,
+} from './ui'
 import { useChatSessions } from '../lib/chat/use-chat-sessions'
 import { buildRoadmapSystemPrompt } from '../lib/roadmap/prompt'
 import { useI18n } from '../lib/i18n/i18n-context'
@@ -210,23 +216,29 @@ export default function App() {
               className="flex flex-col items-center gap-4 py-16 text-center"
             >
               <div>
-                <p className="text-lg font-medium text-fg">{t('empty.heading')}</p>
-                <p className="mt-1 text-sm text-fg-muted">{t('empty.hint')}</p>
+                <BaseTypography as="p" variant="plain" className="text-lg font-medium text-fg">
+                  {t('empty.heading')}
+                </BaseTypography>
+                <BaseTypography as="p" variant="muted" className="mt-1">
+                  {t('empty.hint')}
+                </BaseTypography>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
                 {EXAMPLE_KEYS.map((key) => {
                   const prompt = t(key)
                   return (
-                    <button
+                    <BaseButton
                       key={key}
                       type="button"
+                      variant="secondary"
+                      size="none"
                       data-testid="chat-example-button"
                       data-example-key={key}
                       onClick={() => setMessage(prompt)}
-                      className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 transition hover:border-blue-400 hover:text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-blue-500 dark:hover:text-blue-300 dark:focus-visible:outline-blue-400"
+                      className="!rounded-full px-4 py-2 text-sm hover:border-accent hover:text-accent-strong"
                     >
                       {prompt}
-                    </button>
+                    </BaseButton>
                   )
                 })}
               </div>
@@ -342,7 +354,7 @@ export default function App() {
             />
           </div>
           <div className="flex items-end gap-2 rounded-2xl border border-border bg-surface-raised p-2 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent">
-            <textarea
+            <BaseTextarea
               ref={composerRef}
               rows={1}
               value={message}
@@ -351,15 +363,18 @@ export default function App() {
               onKeyDown={handleComposerKeyDown}
               aria-label={t('composer.ariaLabel')}
               placeholder={t('composer.placeholder')}
-              className="max-h-40 w-full min-w-0 resize-none break-words bg-transparent px-2 py-2.5 text-sm leading-5 text-fg placeholder:text-fg-muted focus:outline-none"
+              variant="composer"
+              className="max-h-40"
             />
             {streaming ? (
-              <button
+              <BaseIconButton
                 type="button"
+                variant="secondary"
+                shape="circle"
+                size="lg"
                 data-testid="composer-stop-button"
                 onClick={stop}
                 aria-label={t('composer.stop')}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted text-fg transition-colors hover:bg-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised"
               >
                 <svg
                   aria-hidden="true"
@@ -369,15 +384,17 @@ export default function App() {
                 >
                   <rect x="6" y="6" width="12" height="12" rx="2" />
                 </svg>
-              </button>
+              </BaseIconButton>
             ) : (
-              <button
+              <BaseIconButton
                 type="button"
+                variant="primary"
+                shape="circle"
+                size="lg"
                 data-testid="composer-send-button"
                 onClick={handleSend}
                 disabled={!canSend}
                 aria-label={t('composer.send')}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-surface-raised transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-fg-muted"
               >
                 <svg
                   aria-hidden="true"
@@ -387,22 +404,29 @@ export default function App() {
                 >
                   <path d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z" />
                 </svg>
-              </button>
+              </BaseIconButton>
             )}
           </div>
           {!isConfigured && (
-            <p data-testid="composer-unconfigured" className="mt-2 text-sm text-status-warning">
+            <BaseTypography
+              as="p"
+              variant="plain"
+              data-testid="composer-unconfigured"
+              className="mt-2 text-sm text-status-warning"
+            >
               {t('composer.unconfiguredPrefix', { provider: providerLabel })}{' '}
-              <button
+              <BaseButton
                 type="button"
+                variant="unstyled"
+                size="none"
                 data-testid="composer-settings-button"
                 onClick={() => setSettingsOpen(true)}
                 className="font-medium underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning"
               >
                 {t('composer.unconfiguredSettings')}
-              </button>{' '}
+              </BaseButton>{' '}
               {t('composer.unconfiguredSuffix')}
-            </p>
+            </BaseTypography>
           )}
           </div>
         </footer>

@@ -9,6 +9,7 @@
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { STEP_RANGES, type RoadmapStepSize } from '../lib/roadmap/prompt'
+import { BaseButton, BaseTypography } from './ui'
 
 /** Render order and labels of the available sizes. */
 const OPTIONS: readonly RoadmapStepSize[] = ['auto', 'compact', 'standard', 'detailed']
@@ -40,28 +41,28 @@ export default function StepSizeControl({ value, onChange, disabled }: StepSizeC
       data-testid="composer-step-size"
       className="flex flex-wrap items-center gap-x-2 gap-y-1"
     >
-      <span className="text-xs font-medium text-fg-muted">{t('composer.stepSize')}</span>
+      <BaseTypography as="span" variant="caption" className="font-medium">
+        {t('composer.stepSize')}
+      </BaseTypography>
       <div className="flex flex-wrap gap-1">
         {OPTIONS.map((size) => {
           const range = STEP_RANGES[size]
           const selected = size === value
           return (
-            <button
+            <BaseButton
               key={size}
               type="button"
+              variant={selected ? 'primary' : 'secondary'}
+              size="none"
               data-testid="composer-step-size-option"
               data-size={size}
               aria-pressed={selected}
               disabled={disabled}
               onClick={() => onChange(size)}
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
-                selected
-                  ? 'border-accent bg-accent text-surface-raised'
-                  : 'border-border bg-surface-raised text-fg-body hover:bg-surface-muted'
-              } disabled:cursor-not-allowed disabled:opacity-60`}
+              className="rounded-full px-2.5 py-1 text-xs"
             >
               {t(LABEL_KEYS[size], { min: range.min, max: range.max })}
-            </button>
+            </BaseButton>
           )
         })}
       </div>

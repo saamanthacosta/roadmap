@@ -13,6 +13,8 @@ import { LOCALE_FLAGS, SUPPORTED_LOCALES, type Locale } from '../lib/i18n/locale
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { THEME_MODES, type ThemeMode } from '../lib/theme/theme'
 import { useTheme } from '../lib/theme/use-theme'
+import { BaseButton, BaseIconButton, BaseTypography } from './ui'
+import { cx, listboxOptionClass, popoverClass } from './ui/styles'
 
 export interface AppHeaderProps {
   /** Product name shown on the left. Defaults to the localized app title. */
@@ -25,24 +27,10 @@ export interface AppHeaderProps {
   onToggleStudyTools: () => void
 }
 
-const buttonClass =
-  'inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-600 transition hover:bg-white hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:outline-blue-400'
-
-const languageButtonClass =
-  'inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-3 text-gray-600 transition hover:bg-white hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:outline-blue-400'
-
-const themeButtonClass =
-  'inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 transition hover:bg-white hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-50 dark:focus-visible:outline-blue-400'
-
-const menuClass =
-  'absolute right-0 top-full z-20 mt-1 min-w-[10rem] max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border border-gray-200 bg-white py-1.5 shadow-lg dark:border-gray-800 dark:bg-gray-900'
-
-const itemClass = (selected: boolean) =>
-  `flex min-h-11 cursor-pointer items-center gap-2 px-4 py-3 text-sm outline-none focus-visible:bg-gray-100 dark:focus-visible:bg-gray-800 ${
-    selected
-      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200'
-      : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800'
-  }`
+const headerMenuClass = cx(
+  'absolute right-0 top-full min-w-[10rem] max-w-[calc(100vw-1rem)]',
+  popoverClass,
+)
 
 const LOCALE_LABEL_KEYS: Record<Locale, MessageKey> = {
   'en-US': 'locale.en-US',
@@ -278,13 +266,15 @@ export default function AppHeader({
     <header className="shrink-0 px-4 pb-2 pt-4 sm:px-6">
       <div className="flex w-full flex-nowrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1">
-          <button
+          <BaseIconButton
             type="button"
+            variant="ghost"
+            size="lg"
             data-testid="header-sidebar-toggle-button"
             onClick={onToggleSidebar}
             aria-label={t('sidebar.open')}
             title={t('sidebar.open')}
-            className={`${buttonClass} md:hidden`}
+            className="rounded-lg md:hidden"
           >
             <svg
               aria-hidden="true"
@@ -298,19 +288,22 @@ export default function AppHeader({
             >
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
-          </button>
-          <h1
+          </BaseIconButton>
+          <BaseTypography
+            as="h1"
+            variant="appTitle"
             data-testid="header-app-title"
-            className="min-w-0 truncate text-lg font-bold text-gray-900 sm:text-2xl dark:text-gray-100"
           >
             {resolvedTitle}
-          </h1>
+          </BaseTypography>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <div className="relative">
-            <button
+            <BaseButton
               ref={languageTriggerRef}
               type="button"
+              variant="ghost"
+              size="none"
               data-testid="header-language-trigger"
               onClick={() => toggleMenu('language')}
               onKeyDown={(event) => handleTriggerKeyDown(event, 'language')}
@@ -321,7 +314,7 @@ export default function AppHeader({
                 language: t(LOCALE_LABEL_KEYS[locale]),
               })}
               title={t('header.changeLanguage')}
-              className={languageButtonClass}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-3 !text-fg-muted transition hover:bg-surface-raised hover:!text-fg"
             >
               <LocaleFlag locale={locale} />
               <svg
@@ -336,7 +329,7 @@ export default function AppHeader({
               >
                 <path d="m6 9 6 6 6-6" />
               </svg>
-            </button>
+            </BaseButton>
 
             {openMenu === 'language' && (
               <ul
@@ -345,7 +338,7 @@ export default function AppHeader({
                 data-testid="header-language-menu"
                 role="listbox"
                 aria-label={t('header.languageMenu')}
-                className={menuClass}
+                className={headerMenuClass}
               >
                 {SUPPORTED_LOCALES.map((option, index) => {
                   const selected = option === locale
@@ -371,7 +364,7 @@ export default function AppHeader({
                             selectLocale(SUPPORTED_LOCALES[selectedIndex]),
                         })
                       }
-                      className={itemClass(selected)}
+                      className={listboxOptionClass(selected)}
                     >
                       <LocaleFlag locale={option} />
                       <span className="min-w-0 flex-1 break-words">{option}</span>
@@ -384,9 +377,11 @@ export default function AppHeader({
           </div>
 
           <div className="relative">
-            <button
+            <BaseIconButton
               ref={themeTriggerRef}
               type="button"
+              variant="ghost"
+              size="lg"
               data-testid="header-theme-trigger"
               onClick={() => toggleMenu('theme')}
               onKeyDown={(event) => handleTriggerKeyDown(event, 'theme')}
@@ -395,10 +390,10 @@ export default function AppHeader({
               aria-controls={openMenu === 'theme' ? themeMenuId : undefined}
               aria-label={t('header.themeTrigger', { theme: t(THEME_LABEL_KEYS[mode]) })}
               title={t('header.theme')}
-              className={themeButtonClass}
+              className="rounded-lg hover:bg-surface-raised"
             >
               <ThemeIcon mode={mode} />
-            </button>
+            </BaseIconButton>
 
             {openMenu === 'theme' && (
               <ul
@@ -407,7 +402,7 @@ export default function AppHeader({
                 data-testid="header-theme-menu"
                 role="listbox"
                 aria-label={t('header.themeMenu')}
-                className={menuClass}
+                className={headerMenuClass}
               >
                 {THEME_MODES.map((option, index) => {
                   const selected = option === mode
@@ -432,7 +427,7 @@ export default function AppHeader({
                           onSelect: (selectedIndex) => selectTheme(THEME_MODES[selectedIndex]),
                         })
                       }
-                      className={itemClass(selected)}
+                      className={listboxOptionClass(selected)}
                     >
                       <span className="flex h-5 w-5 shrink-0 items-center justify-center">
                         <ThemeIcon mode={option} />
@@ -446,13 +441,15 @@ export default function AppHeader({
             )}
           </div>
 
-          <button
+          <BaseIconButton
             type="button"
+            variant="ghost"
+            size="lg"
             data-testid="header-study-tools-toggle-button"
             onClick={onToggleStudyTools}
             aria-label={t('study.open')}
             title={t('study.open')}
-            className={`${buttonClass} lg:hidden`}
+            className="rounded-lg lg:hidden"
           >
             <svg
               aria-hidden="true"
@@ -468,15 +465,17 @@ export default function AppHeader({
               <path d="m3 12 9 5 9-5" />
               <path d="m3 16 9 5 9-5" />
             </svg>
-          </button>
+          </BaseIconButton>
 
-          <button
+          <BaseIconButton
             type="button"
+            variant="ghost"
+            size="lg"
             data-testid="header-settings-button"
             onClick={onOpenSettings}
             aria-label={t('header.openSettings')}
             title={t('header.settingsTooltip')}
-            className={buttonClass}
+            className="rounded-lg"
           >
             <svg
               aria-hidden="true"
@@ -491,7 +490,7 @@ export default function AppHeader({
               <circle cx="12" cy="12" r="3.5" />
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
             </svg>
-          </button>
+          </BaseIconButton>
         </div>
       </div>
     </header>

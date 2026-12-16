@@ -27,11 +27,12 @@ import type { Roadmap, RoadmapDifficulty } from '../lib/roadmap/types'
 import type { LlmSettings } from '../lib/settings/llm-settings'
 import type { RoadmapChatMessage } from '../lib/streaming/use-chat-stream'
 import RoadmapNodeDialog from './RoadmapNodeDialog'
+import { BaseBadge, BaseButton, BaseTypography, type BadgeTone } from './ui'
 
-const DIFFICULTY_CLASSES: Record<RoadmapDifficulty, string> = {
-  beginner: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
-  intermediate: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
-  advanced: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200',
+const DIFFICULTY_TONES: Record<RoadmapDifficulty, BadgeTone> = {
+  beginner: 'success',
+  intermediate: 'warning',
+  advanced: 'danger',
 }
 
 /** Minimum gap between the tooltip and the canvas edge, in px. */
@@ -285,15 +286,21 @@ export default function RoadmapGraph({
       <div ref={captureRef} className="bg-surface-raised">
         <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-fg">{roadmap.title}</h2>
-            <p className="text-xs text-fg-muted">
+            <BaseTypography as="h2" variant="heading">
+              {roadmap.title}
+            </BaseTypography>
+            <BaseTypography as="p" variant="caption">
               {roadmap.topic} · {t('roadmap.steps', { count: roadmap.nodes.length })} ·{' '}
               {t('roadmap.selectStep')}
-            </p>
+            </BaseTypography>
             {roadmap.summary && (
-              <p className="mt-1 whitespace-pre-wrap text-sm text-fg-body">
+              <BaseTypography
+                as="p"
+                variant="body"
+                className="mt-1 whitespace-pre-wrap"
+              >
                 {roadmap.summary}
-              </p>
+              </BaseTypography>
             )}
           </div>
 
@@ -303,26 +310,32 @@ export default function RoadmapGraph({
             className="ml-auto flex shrink-0 flex-col items-end gap-1"
           >
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
+              <BaseButton
                 type="button"
+                variant="secondary"
+                size="sm"
                 data-testid="roadmap-export-jpeg-button"
                 onClick={() => void runExport('jpeg')}
                 disabled={exportBusy}
-                className="rounded-md border border-border bg-surface-raised px-2.5 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+                className="text-fg"
               >
                 {exportState === 'jpeg' ? t('roadmap.exporting') : t('roadmap.exportJpeg')}
-              </button>
-              <button
+              </BaseButton>
+              <BaseButton
                 type="button"
+                variant="secondary"
+                size="sm"
                 data-testid="roadmap-export-pdf-button"
                 onClick={() => void runExport('pdf')}
                 disabled={exportBusy}
-                className="rounded-md border border-border bg-surface-raised px-2.5 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+                className="text-fg"
               >
                 {exportState === 'pdf' ? t('roadmap.exporting') : t('roadmap.exportPdf')}
-              </button>
+              </BaseButton>
             </div>
-            <p
+            <BaseTypography
+              as="p"
+              variant="plain"
               role="status"
               aria-live="polite"
               data-testid="roadmap-export-status"
@@ -333,11 +346,17 @@ export default function RoadmapGraph({
               }
             >
               {exportStatus}
-            </p>
+            </BaseTypography>
             {exportState === 'error' && (
-              <p role="alert" data-testid="roadmap-export-error" className="text-right text-xs text-status-danger">
+              <BaseTypography
+                as="p"
+                variant="plain"
+                role="alert"
+                data-testid="roadmap-export-error"
+                className="text-right text-xs text-status-danger"
+              >
                 {t('roadmap.exportFailed')}
-              </p>
+              </BaseTypography>
             )}
           </div>
         </header>
@@ -475,15 +494,17 @@ export default function RoadmapGraph({
                 (activeRoute.from === id || activeRoute.to === id)
 
               return (
-                <button
+                <BaseButton
                   key={id}
                   type="button"
+                  variant="unstyled"
+                  size="none"
                   data-testid="roadmap-node"
                   data-node-id={id}
                   onClick={() => setSelectedId(id)}
                   aria-haspopup="dialog"
                   style={{ position: 'absolute', left: x, top: y, width, height }}
-                  className={`flex flex-col justify-between rounded-lg border border-gray-200 bg-white p-3 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-gray-800 dark:bg-gray-900 dark:hover:border-blue-500 dark:focus-visible:outline-blue-400 ${
+                  className={`flex flex-col justify-between rounded-lg border border-border bg-surface-raised p-3 text-left !font-normal shadow-sm transition hover:border-accent hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     highlighted
                       ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface-raised'
                       : ''
@@ -493,14 +514,12 @@ export default function RoadmapGraph({
                     {node.title}
                   </span>
                   <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="text-gray-600 dark:text-gray-300">{node.duration}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 font-medium ${DIFFICULTY_CLASSES[node.difficulty]}`}
-                    >
+                    <span className="text-fg-muted">{node.duration}</span>
+                    <BaseBadge tone={DIFFICULTY_TONES[node.difficulty]}>
                       {t(DIFFICULTY_MESSAGE_KEYS[node.difficulty])}
-                    </span>
+                    </BaseBadge>
                   </span>
-                </button>
+                </BaseButton>
               )
             })}
 
