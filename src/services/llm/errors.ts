@@ -19,6 +19,8 @@ export const PROVIDER_DETAIL_LIMIT = 500
 export function sanitizeDetail(input: string | undefined, limit = PROVIDER_DETAIL_LIMIT): string {
   if (!input) return ''
   const cleaned = input
+    // Strip control characters except tab (U+0009) and newline (U+000A).
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .trim()
   return cleaned.slice(0, limit)
@@ -48,7 +50,7 @@ export async function mapHttpResponse(response: Response): Promise<ProviderError
   try {
     detail = await response.text()
   } catch {
-    detail = ''
+    // Keep the status even when the diagnostic body cannot be read.
   }
   return mapHttpError(response.status, detail)
 }

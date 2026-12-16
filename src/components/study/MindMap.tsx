@@ -211,6 +211,7 @@ export default function MindMap({ mindMap }: MindMapProps) {
             key={node.id}
             role="treeitem"
             aria-expanded={hasChildren ? open : undefined}
+            aria-selected={focusedId === node.id}
             aria-level={depth + 1}
             className="relative min-w-0"
             style={{ paddingLeft: Math.min(depth * INDENT_STEP, MAX_INDENT) }}

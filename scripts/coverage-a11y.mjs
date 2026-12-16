@@ -47,7 +47,7 @@ function readRecords() {
     try {
       record = JSON.parse(readFileSync(path, 'utf8'))
     } catch (error) {
-      throw new Error(`cannot parse a11y record ${file}: ${error.message}`)
+      throw new Error(`cannot parse a11y record ${file}: ${error.message}`, { cause: error })
     }
     if (!record || typeof record !== 'object') {
       throw new Error(`a11y record ${file} is not an object`)

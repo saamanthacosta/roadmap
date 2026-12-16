@@ -249,6 +249,8 @@ function SidebarBody({
             {t('sidebar.empty')}
           </BaseTypography>
         ) : (
+          // Roving focus: the list delegates arrow-key navigation across its buttons.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
           <ul
             ref={listRef}
             aria-label={t('sidebar.sessionsLabel')}
@@ -267,6 +269,8 @@ function SidebarBody({
                 <li key={session.id} data-testid="sidebar-session-item" data-session-id={session.id} className="relative">
                   {renaming ? (
                     <BaseInput
+                      // Inline rename intentionally focuses the input when it opens.
+                      // eslint-disable-next-line jsx-a11y/no-autofocus
                       autoFocus
                       value={draftTitle}
                       data-testid="sidebar-rename-input"
@@ -356,6 +360,7 @@ function SidebarBody({
                           <div
                             ref={menuRef}
                             role="menu"
+                            tabIndex={-1}
                             data-testid="sidebar-session-menu"
                             aria-label={t('sidebar.sessionMenu')}
                             onKeyDown={handleMenuKeyDown}

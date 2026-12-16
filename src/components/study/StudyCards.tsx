@@ -36,7 +36,10 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
   // Marks are written back as a new normalized card array, so key the deck on
   // the ids themselves: marking a card must not reset its position or flip.
   const deckSignature = visibleCards.map((card) => card.id).join('\u0000')
-  const cardIds = useMemo(() => visibleCards.map((card) => card.id), [deckSignature])
+  const cardIds = useMemo(
+    () => (deckSignature === '' ? [] : deckSignature.split('\u0000')),
+    [deckSignature],
+  )
   const [order, setOrder] = useState<string[]>(cardIds)
   const [index, setIndex] = useState(0)
   const [flipped, setFlipped] = useState(false)

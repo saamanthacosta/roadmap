@@ -22,8 +22,6 @@ import { defaultSettingsFor, resolveProvider } from '@/services/settings/llm-set
 import type { StreamPhase } from '@/utils/streaming/stream-phase'
 import type { RoadmapChatMessage } from '@/hooks/streaming/use-chat-stream'
 import type { StudyKit } from '@/types/study'
-import type { ThemeMode } from '@/utils/theme/theme'
-import type { Locale } from '@/i18n/locale'
 import { sampleRoadmap } from '@/tests/fixtures'
 import { coverageEnabled, startPageCoverage, stopPageCoverage } from './coverage'
 import { createMock, type MockServer } from './llm'
@@ -450,23 +448,23 @@ export const test = base.extend<{
    * still persists the coverage it produced.
    */
   coverage: [
-    async ({ page }, use) => {
+    async ({ page }, provide) => {
       if (!coverageEnabled()) {
-        await use()
+        await provide()
         return
       }
       await startPageCoverage(page)
       try {
-        await use()
+        await provide()
       } finally {
         await stopPageCoverage(page)
       }
     },
     { auto: true },
   ],
-  mock: async ({ page, baseURL }, use) => {
+  mock: async ({ page, baseURL }, provide) => {
     const mock = await createMock(page, baseURL ?? 'http://127.0.0.1:4173')
-    await use(mock)
+    await provide(mock)
     const external = [...mock.externalRequests]
     await mock.close()
     expect(
@@ -474,8 +472,8 @@ export const test = base.extend<{
       'the suite is hermetic: no external HTTP(S) request may leave the browser',
     ).toEqual([])
   },
-  app: async ({ page, mock }, use) => {
-    await use(new AppDriver(page, mock))
+  app: async ({ page, mock }, provide) => {
+    await provide(new AppDriver(page, mock))
   },
 })
 

@@ -121,14 +121,6 @@ function readStringArray(
   return ok ? values : undefined
 }
 
-function readRecord(value: unknown, field: string, errors: string[]): Record<string, unknown> | undefined {
-  if (!isPlainObject(value)) {
-    errors.push(`${field} must be an object`)
-    return undefined
-  }
-  return value
-}
-
 /** Find the collection behind either `{ key: [...] }` or a bare array. */
 function readCollection(
   candidate: unknown,

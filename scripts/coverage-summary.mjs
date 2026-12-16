@@ -37,7 +37,7 @@ function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'))
   } catch (error) {
-    throw new Error(`cannot parse ${relative(root, path)}: ${error.message}`)
+    throw new Error(`cannot parse ${relative(root, path)}: ${error.message}`, { cause: error })
   }
 }
 
@@ -60,10 +60,6 @@ function number(value) {
 function percent(value) {
   const numeric = number(value)
   return Math.round(numeric * 100) / 100
-}
-
-function formatPercent(value) {
-  return `${percent(value).toFixed(2)}%`
 }
 
 function isUnvisited(entry) {

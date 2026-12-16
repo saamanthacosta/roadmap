@@ -173,8 +173,7 @@ describe.each(cases.map((c) => [c.provider.id, c] as const))(
 
       const controller = new AbortController()
       const iterator = c.provider
-        .stream(request, c.config, controller.signal)
-        [Symbol.asyncIterator]()
+        .stream(request, c.config, controller.signal)[Symbol.asyncIterator]()
 
       const first = await iterator.next()
       expect(first.value?.text).toBe('Hello')

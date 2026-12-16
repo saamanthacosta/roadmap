@@ -197,6 +197,8 @@ export const BaseDialog = forwardRef<HTMLDialogElement, BaseDialogProps>(
       bodyClassName ?? 'min-h-0 overflow-y-auto overscroll-contain'
 
     return (
+      // Native <dialog> handles backdrop clicks and Escape at the element level.
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
       <dialog
         ref={setRefs}
         data-testid={dataTestId}

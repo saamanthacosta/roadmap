@@ -38,6 +38,8 @@ const VALID = {
 }
 
 /** A serialized payload, optionally mutated to exercise one failure. */
+// Tests deliberately mutate the fixture with arbitrary shapes to exercise validation.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function payload(mutate?: (raw: Record<string, any>) => void): string {
   const copy = JSON.parse(JSON.stringify(VALID))
   mutate?.(copy)
@@ -161,7 +163,7 @@ describe('parseRoadmap — extraction failures', () => {
 
 describe('parseRoadmap — schema failures', () => {
   it.each([
-    ['a top-level array', (raw: any) => [raw]],
+    ['a top-level array', (raw: unknown) => [raw]],
     ['a null root', () => null],
     ['a scalar root', () => 'roadmap'],
   ])('rejects %s', (_label, make) => {

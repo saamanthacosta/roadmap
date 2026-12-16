@@ -158,7 +158,7 @@ export async function expectNoA11yViolations(
 }
 
 declare module 'vitest' {
-  interface Assertion<R extends void | Promise<void> = void, T = unknown> {
+  interface Assertion<R extends void | Promise<void> = void> {
     toHaveNoA11yViolations(options: A11yScanOptions): R
   }
   interface AsymmetricMatchersContaining {
