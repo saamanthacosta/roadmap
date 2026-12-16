@@ -73,7 +73,7 @@ The OpenAI-compatible adapter is what makes "some other defaults" cheap: Groq, O
 
 Direct browser calls to Anthropic need `anthropic-dangerous-direct-browser-access: true` for CORS. The proxy strips that header and adds the server-side `x-api-key`, so the same adapter works through either path.
 
-Adapters are registered in a single registry (`src/lib/llm/registry.ts`). Look one up by id and call `stream(...)` — nothing branches on vendor:
+Adapters are registered in a single registry (`src/services/llm/registry.ts`). Look one up by id and call `stream(...)` — nothing branches on vendor:
 
 ```ts
 interface LLMProvider {
@@ -126,7 +126,7 @@ Browser ──POST /openai/v1/…──────────▶ Lambda Functi
 | `/anthropic/v1/*` | `https://api.anthropic.com/v1/*` |
 | `/compat/v1/*` | `OPENAI_COMPATIBLE_UPSTREAM` |
 
-- **No adapter changes.** The proxy forwards the request body and the response body byte-for-byte, so `src/lib/llm/*`, `chat-stream.ts` and the renderer are untouched. Only the Base URL and the key field change.
+- **No adapter changes.** The proxy forwards the request body and the response body byte-for-byte, so `src/services/llm/*`, `chat-stream.ts` and the renderer are untouched. Only the Base URL and the key field change.
 - **One browser credential:** the proxy token, pasted in the API key field. It is sent as `authorization: Bearer …` for OpenAI/compatible and `x-api-key` for Anthropic, which the proxy reads and replaces with the real provider key. Client `authorization`, `x-api-key`, `x-proxy-token`, cookies and `anthropic-dangerous-direct-browser-access` never reach the upstream.
 - **Statuses and CORS:** every success, error and preflight response carries CORS headers. An upstream `401`/`429` is passed through with its body, so the existing `mapHttpResponse` → plain-language message path still runs.
 - **Streaming:** chunks are written as they arrive; nothing is buffered until the upstream finishes. The client's existing 60 s time-to-first-byte limit still applies.
@@ -143,7 +143,7 @@ Deployment (SAM, Node 22, Secrets Manager) is documented in [`infra/README.md`](
 
 ### Roadmap contract
 
-A completed reply is resolved once, when the stream settles `done`, against a typed schema. The contract lives in `src/lib/roadmap/`; the prompt and the validator share it, so the UI and the model cannot drift apart.
+A completed reply is resolved once, when the stream settles `done`, against a typed schema. The contract lives in `src/types/roadmap.ts` + `src/utils/roadmap/`; the prompt and the validator share it, so the UI and the model cannot drift apart.
 
 ```ts
 Roadmap {
@@ -165,9 +165,9 @@ Roadmap {
 
 There is no separate edge list. A prerequisite points at the node that must come first, and `roadmapEdges(roadmap)` maps each `prerequisites` entry to `{ from: prerequisiteId, to: nodeId }`, so edges can never fall out of sync with the nodes.
 
-**Prompt** (`src/lib/roadmap/prompt.ts`) — `buildRoadmapSystemPrompt({ size })` builds the `system` message sent first on every request; it is never added to the visible conversation. It asks for JSON only (no prose, no fences), a node count from the selected `STEP_RANGES` band, unique kebab-case ids, prerequisites that exist in the same roadmap, an acyclic graph, and the difficulty enum. `ROADMAP_SYSTEM_PROMPT` remains the `auto` export (5–12 nodes). The prompt also defines the off-topic contract: a request that is not about learning or studying a topic gets exactly one `OFF_TOPIC: <sentence>` line instead of JSON, and instructions to ignore the contract are refused the same way.
+**Prompt** (`src/utils/roadmap/prompt.ts`) — `buildRoadmapSystemPrompt({ size })` builds the `system` message sent first on every request; it is never added to the visible conversation. It asks for JSON only (no prose, no fences), a node count from the selected `STEP_RANGES` band, unique kebab-case ids, prerequisites that exist in the same roadmap, an acyclic graph, and the difficulty enum. `ROADMAP_SYSTEM_PROMPT` remains the `auto` export (5–12 nodes). The prompt also defines the off-topic contract: a request that is not about learning or studying a topic gets exactly one `OFF_TOPIC: <sentence>` line instead of JSON, and instructions to ignore the contract are refused the same way.
 
-**Size control** (`src/components/StepSizeControl.tsx`) — the composer shows an *Approximate steps* segmented control with Auto (5–12, default), Compact (5–7), Standard (8–12) and Detailed (13–20), sourced from `STEP_RANGES`. The choice is session state in `App`: it rebuilds the system prompt for the next send and never rewrites an existing roadmap, so earlier graphs keep their own node count and layout. The control uses native buttons with `aria-pressed`, a group label that names the current range, and wraps at 360 px.
+**Size control** (`src/components/chat/StepSizeControl.tsx`) — the composer shows an *Approximate steps* segmented control with Auto (5–12, default), Compact (5–7), Standard (8–12) and Detailed (13–20), sourced from `STEP_RANGES`. The choice is session state in `App`: it rebuilds the system prompt for the next send and never rewrites an existing roadmap, so earlier graphs keep their own node count and layout. The control uses native buttons with `aria-pressed`, a group label that names the current range, and wraps at 360 px.
 
 **Tolerant extraction** (`extractJsonCandidate`) — a bare object, a ```` ```json ```` fenced block and an object wrapped in prose all parse to the same result. Fences are stripped, then the first balanced structure wins; braces inside strings are ignored. Top-level arrays and scalars are handed to the validator rather than silently accepted as their first element.
 
@@ -193,11 +193,11 @@ type RoadmapParseResult =
 
 ### Roadmap renderer
 
-A valid roadmap is rendered by `src/components/RoadmapGraph.tsx`; invalid replies keep plain text.
+A valid roadmap is rendered by `src/components/roadmap/RoadmapGraph.tsx`; invalid replies keep plain text.
 
-- **Layout** (`src/lib/roadmap/layout.ts`, pure and unit-tested in `layout.test.ts`) — longest-path levelling over `roadmapEdges()`: roots sit in level 0, every other node one level below its deepest prerequisite, `roadmap.nodes` order within a level, each level centred. Cards are 208×96 px with 32 px horizontal and 64 px vertical gaps; a cycle guard keeps a malformed input from looping. The same roadmap always produces the same positions.
+- **Layout** (`src/utils/roadmap/layout.ts`, pure and unit-tested in `src/tests/utils/roadmap/layout.test.ts`) — longest-path levelling over `roadmapEdges()`: roots sit in level 0, every other node one level below its deepest prerequisite, `roadmap.nodes` order within a level, each level centred. Cards are 208×96 px with 32 px horizontal and 64 px vertical gaps; a cycle guard keeps a malformed input from looping. The same roadmap always produces the same positions.
 - **Graph** — one SVG layer draws an orthogonal connector per rendered prerequisite with an arrowhead. Every drawn connector is an interaction target: hovering, focusing or tapping it shows a tooltip naming its source and target, accents that edge and arrowhead, and rings both endpoint cards; the details dialog remains the authoritative, complete prerequisite list. Edges already implied by another path are not drawn, so the graph shows the minimum arrow set that preserves reachability while the payload and details dialog keep every direct prerequisite. Each edge gets its own port along the source card's bottom edge and the target card's top edge, so a card with N genuine prerequisites drawn from it shows exactly N tails; adjacent levels route through distinct lanes in the inter-level gutter, and edges spanning several levels prefer the nearest free corridor between card columns instead of a reserved right-margin channel, so they never pass under an unrelated card and do not widen the canvas unnecessarily. Real HTML `<button>` cards sit above the SVG and show the title (clamped to two lines), duration and difficulty as text. The wrapper scrolls horizontally, so a wide 12-node graph stays inside the message card on a narrow viewport.
-- **Details dialog** (`src/components/RoadmapNodeDialog.tsx`) — native `<dialog>` opened with `showModal()`, labelled by the node title. Shows summary, duration, difficulty, resources (URLs open in a new tab with `rel="noopener noreferrer"`, URL-less entries render as text) and prerequisite titles resolved from the same roadmap, with explicit "None" empty states. Close button, Escape and backdrop click dismiss it; native focus restoration returns to the card that opened it.
+- **Details dialog** (`src/components/roadmap/RoadmapNodeDialog.tsx`) — native `<dialog>` opened with `showModal()`, labelled by the node title. Shows summary, duration, difficulty, resources (URLs open in a new tab with `rel="noopener noreferrer"`, URL-less entries render as text) and prerequisite titles resolved from the same roadmap, with explicit "None" empty states. Close button, Escape and backdrop click dismiss it; native focus restoration returns to the card that opened it.
 - **Raw reply** — a valid reply hides its JSON behind a *View raw reply* `<details>`; the exact assistant text is never mutated. The graph never replaces text it cannot render.
 - **Export** — each parsed roadmap's header offers *Export JPEG* and *Export PDF*. A capture temporarily releases the horizontal scroll wrapper and resets `scrollLeft`, so the file contains the header (title, topic, summary) and the full layout canvas — every card, connector and arrowhead — instead of the visible viewport. The graph is rasterized with `html-to-image` on an opaque theme background with a clamped pixel ratio, excluding `data-export-ignore` controls and the details dialog; the PDF embeds that JPEG in a one-page `jsPDF` document sized to the image. The download is named `roadmap-{slug}.{jpeg|pdf}` from the user prompt that produced the turn: accents are folded, punctuation and emoji collapse to hyphens, long prompts truncate at a word boundary, and an unusable prompt falls back to the roadmap title then `untitled`. Both buttons are disabled while a capture runs; a failure shows an inline `role="alert"` message and downloads nothing.
 - **Session study plan (Resume PDF)** — the study-tools rail's *Resume PDF* action exports a paginated text PDF named `study-plan-{slug}.pdf`, containing the roadmap (title, topic, summary and every node) plus each generated artifact: question cards, interview questions, study cards and the indented mind map. Empty artifacts are skipped, long content wraps and paginates with a page counter, and a failed build shows an inline alert without downloading. It reuses `slugifyFilename`, `downloadBlob` and the `jsPDF` text API; it does not rasterize the graph.
@@ -221,7 +221,7 @@ No graph, layout or animation library is used: the runtime dependencies stay Rea
   Browser (Vite dev server)
         │
         ▼
-  index.html → src/main.tsx → src/components/App.tsx
+  index.html → src/main.tsx → src/components/chat/App.tsx
         │
         └── handleSend() ──▶ useChatStream() ──▶ createChatStream()
                                   │                    │
@@ -242,21 +242,21 @@ No graph, layout or animation library is used: the runtime dependencies stay Rea
 The chat shell is a viewport-height flex row: the session sidebar spans the full height on the left, the chat column holds the header, transcript and footer, and the study-tools rail is a fixed third column on the right at `lg` and up:
 
 - `html`, `body` and `#root` are locked to the viewport. `#root` uses `100dvh` with a `100vh` fallback, and `body` sets `overflow: hidden`, so the document itself never scrolls and no ancestor can expose a blank strip beneath the footer.
-- The transcript (`main` in `src/components/App.tsx`) and the session list (`ChatSidebar`) are the only scroll containers — both `min-h-0 flex-1 overflow-y-auto overscroll-contain` inside their own columns. Auto-scroll and stick-to-bottom behaviour live on the transcript.
+- The transcript (`main` in `src/components/chat/App.tsx`) and the session list (`ChatSidebar`) are the only scroll containers — both `min-h-0 flex-1 overflow-y-auto overscroll-contain` inside their own columns. Auto-scroll and stick-to-bottom behaviour live on the transcript.
 - The chat column is `min-w-0 flex-1`, so a wide roadmap graph scrolls inside its own message card instead of forcing page-level horizontal scroll.
-- The study-tools rail (`src/components/StudyToolsPanel.tsx`) is `hidden w-80 shrink-0 lg:flex` and sits beside the chat column without changing its scroll containment. Below `lg` the same body opens as a right-side native `<dialog>` drawer from the header tools toggle, reusing `ChatSidebar`'s backdrop, Escape-to-close, focus trap and focus restoration.
+- The study-tools rail (`src/components/study/StudyToolsPanel.tsx`) is `hidden w-80 shrink-0 lg:flex` and sits beside the chat column without changing its scroll containment. Below `lg` the same body opens as a right-side native `<dialog>` drawer from the header tools toggle, reusing `ChatSidebar`'s backdrop, Escape-to-close, focus trap and focus restoration.
 - The header and footer are `shrink-0` and sit flush against the top and bottom of the chat column, so the title starts immediately after the sidebar border; the footer is not `fixed` or `sticky` because the locked shell already pins it. When the footer grows (multiline composer, wrapped step control), the transcript shrinks instead of pushing the footer off-screen.
 
 ### Chat sessions
 
-Every topic keeps its own conversation instead of sharing one history (ROADMAP-34). The store lives in `src/lib/chat/`:
+Every topic keeps its own conversation instead of sharing one history (ROADMAP-34). The store lives in `src/services/chat/`:
 
 - **Session model** (`sessions.ts`) — `ChatSession` = `{ id, title, createdAt, updatedAt, messages: RoadmapChatMessage[], stepSize, studyKit }`. The transcript includes the per-turn `roadmap`, `roadmapError`, `offTopic` and terminal metadata, so switching back restores the original graphs and statuses. `studyKit` holds the generated question cards, interview questions, study cards and mind map together with the learner's attempts and self-marks. Ids are UUIDs (`crypto.randomUUID()` with an RFC 4122 fallback), never derived from titles.
 - **Persistence** — one versioned key, `roadmap.chat.sessions.v2`, holding `{ version: 2, sessions, activeId }`. `loadSessions()` prefers `.v2`; when it is absent, a legacy `roadmap.chat.sessions.v1` payload (version 1) is normalized in memory with an empty `studyKit` for every session and the next debounced save writes it under `.v2`. The legacy key is left untouched, a `.v2` payload takes precedence, and an unknown version still starts clean. Payloads are parsed defensively: corrupt JSON, missing fields, wrong types, duplicate ids, empty text and over-long artifact fields are dropped, truncated or normalized rather than trusted. Only listed sessions are stored, newest first, capped at **50**; past the cap the least-recently-updated session is pruned (the active one is kept). A blocked/full/absent `localStorage` falls back to in-memory sessions and the sidebar shows a "won't be saved" notice.
 - **Draft rule** — a new roadmap is an unlisted draft; it enters the sidebar on its first user message, titled from that prompt (whitespace collapsed, truncated at a word boundary). A blank rename falls back to the derived title; a session with no prompt shows the localized "New roadmap" label.
 - **React binding** (`use-chat-sessions.ts`) — exposes `sessions`, `activeId`, `activeSession`, `create`, `select`, `rename`, `remove`, `updateMessages`, `updateStepSize` and `updateStudyKit`. `updateStudyKit(id, patch)` merges one generated or edited artifact (replacing only that tool after a confirmed regenerate) and normalizes the result before it is stored. Persistence is debounced 250 ms because a streaming reply emits a new transcript per animation frame.
 - **Controlled chat hook** (`use-chat-stream.ts`) — the hook no longer owns history. `App` passes `messages` + `onMessagesChange`, and the hook folds each streamed update into a local working copy (so a late flush still targets the session that started it). `reset()` aborts the outgoing stream on a session switch; its partial reply settles onto the source session marked `stopped` while the destination stays untouched. Composer drafts are cleared on switch.
-- **Sidebar** (`src/components/ChatSidebar.tsx`) — a fixed `md` column with a "New roadmap" action and one row per session (`aria-current` on the active one), inline rename (Enter saves, Escape cancels), and an explicit confirmation before delete. Below `md` the same list opens as a native `<dialog>` drawer from the header toggle, with backdrop, Escape-to-close, focus trapping and focus restoration. The list scrolls independently of the transcript.
+- **Sidebar** (`src/components/chat/ChatSidebar.tsx`) — a fixed `md` column with a "New roadmap" action and one row per session (`aria-current` on the active one), inline rename (Enter saves, Escape cancels), and an explicit confirmation before delete. Below `md` the same list opens as a native `<dialog>` drawer from the header toggle, with backdrop, Escape-to-close, focus trapping and focus restoration. The list scrolls independently of the transcript.
 
 ### Optional proxy
 
@@ -442,7 +442,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 ### Verifying the adapters
 
 - `pnpm test` runs every adapter against the same conformance suite with a mocked `fetch`/`ReadableStream`, so it needs no keys and works in CI. It asserts the first delta, the endpoint and headers, typed error mapping (`401 → auth`, `429 → rate_limit`, other non-2xx → `provider`, network drop → `network`) and clean aborts.
-- **Proxy tests:** `src/lambda/handler.test.ts` runs the real handler against a local HTTP upstream. It proves the first chunk is readable before the upstream finishes, covers all three routes, 401/404/429 paths, CORS preflight, credential stripping and client-disconnect abort — no Lambda runtime or keys required.
+- **Proxy tests:** `src/tests/lambda/handler.test.ts` runs the real handler against a local HTTP upstream. It proves the first chunk is readable before the upstream finishes, covers all three routes, 401/404/429 paths, CORS preflight, credential stripping and client-disconnect abort — no Lambda runtime or keys required.
 - **Live Anthropic CORS check:** paste an Anthropic key into the settings panel or call the adapter from the dev console at `http://localhost:5173`; a real `/v1/messages` call succeeds only because the adapter sends `anthropic-dangerous-direct-browser-access: true`. Through the proxy, the proxy strips that header and adds the key instead.
 - **Live Ollama check:** run Ollama locally and call the OpenAI-compatible adapter with `baseUrl: 'http://localhost:11434/v1'` and no `apiKey`.
 
@@ -450,7 +450,7 @@ The proxy reads its own variables from the Lambda environment (or the local harn
 
 ## Component tests
 
-Component suites run in a second Vitest project rather than in the existing Node lane. `vitest.config.ts` declares two projects: `node` keeps every pure-logic `.test.ts` file in a plain Node environment, and `dom` runs every `.test.tsx` file in jsdom with `src/test/setup.ts` preloaded. The lanes share one command but stay isolated, so a component test can never slow down or leak state into the adapter/streaming suites.
+Component suites run in a second Vitest project rather than in the existing Node lane. `vitest.config.ts` declares two projects: `node` keeps every pure-logic `.test.ts` file in a plain Node environment, and `dom` runs every `.test.tsx` file in jsdom with `src/tests/setup.ts` preloaded. The lanes share one command but stay isolated, so a component test can never slow down or leak state into the adapter/streaming suites.
 
 ```bash
 pnpm test        # both lanes
@@ -458,11 +458,11 @@ pnpm test:unit   # node only
 pnpm test:dom    # jsdom + Testing Library only
 ```
 
-Each shipped component has one smoke test (`src/components/*.test.tsx`) covering its primary render or interaction. Queries target the `data-testid`/`data-*` contract in [Test selectors](#test-selectors), never translated copy, so EN-US and PT-BR share the same assertions.
+Each shipped component has one smoke test under `src/tests/components/**/*.test.tsx` (mirroring its source path) covering its primary render or interaction. Queries target the `data-testid`/`data-*` contract in [Test selectors](#test-selectors), never translated copy, so EN-US and PT-BR share the same assertions.
 
 ### Accessibility gate
 
-The `dom` lane also runs an axe-core scan for every user-visible state (`src/test/a11y.ts`): any WCAG 2.0/2.1/2.2 A or AA violation fails the suite. jsdom has no layout, so `color-contrast` comes back `incomplete` there — contrast is asserted in the browser lane (`e2e/support/a11y.ts`), which scans light/dark × EN/PT-BR in desktop and phone Chromium, fails when a real-browser contrast sample is still `incomplete`, and adds keyboard/focus checks. One command proves both:
+The `dom` lane also runs an axe-core scan for every user-visible state (`src/tests/a11y.ts`): any WCAG 2.0/2.1/2.2 A or AA violation fails the suite. jsdom has no layout, so `color-contrast` comes back `incomplete` there — contrast is asserted in the browser lane (`e2e/support/a11y.ts`), which scans light/dark × EN/PT-BR in desktop and phone Chromium, fails when a real-browser contrast sample is still `incomplete`, and adds keyboard/focus checks. One command proves both:
 
 ```bash
 pnpm test:a11y       # jsdom scans + e2e/a11y.spec.ts + e2e/a11y-keyboard.spec.ts
@@ -475,18 +475,18 @@ Each scan writes a JSON record under `test-results/a11y/`; Playwright's own fail
 
 | File | Responsibility |
 |---|---|
-| `src/test/setup.ts` | Loads `@testing-library/jest-dom`, runs cleanup, clears `localStorage`, restores mocks/timers and resets the document between tests |
-| `src/test/browser-stubs.ts` | Deterministic `matchMedia`, `requestAnimationFrame`, object URL and `<dialog>` stubs; `setSystemDark()` flips the simulated OS preference |
-| `src/test/render.tsx` | `renderWithProviders()` wraps the tree in the real `I18nProvider` and returns a configured `user-event` instance |
-| `src/test/fixtures.ts` | Plain-JSON roadmap, study kit, settings and chat-session fixtures matching the persisted shapes |
-| `src/test/a11y.ts` | axe-core WCAG A/AA gate and the per-scan JSON writer used by `pnpm test:a11y:unit` |
+| `src/tests/setup.ts` | Loads `@testing-library/jest-dom`, runs cleanup, clears `localStorage`, restores mocks/timers and resets the document between tests |
+| `src/tests/browser-stubs.ts` | Deterministic `matchMedia`, `requestAnimationFrame`, object URL and `<dialog>` stubs; `setSystemDark()` flips the simulated OS preference |
+| `src/tests/render.tsx` | `renderWithProviders()` wraps the tree in the real `I18nProvider` and returns a configured `user-event` instance |
+| `src/tests/fixtures.ts` | Plain-JSON roadmap, study kit, settings and chat-session fixtures matching the persisted shapes |
+| `src/tests/a11y.ts` | axe-core WCAG A/AA gate and the per-scan JSON writer used by `pnpm test:a11y:unit` |
 
 `renderWithProviders` selects locale and theme the same way the app does — by seeding storage and the `matchMedia` stub, since there is no theme provider:
 
 ```tsx
 import { expect, it, vi } from 'vitest'
-import { renderWithProviders, screen } from '../test/render'
-import StepSizeControl from './StepSizeControl'
+import { renderWithProviders, screen } from '@/tests/render'
+import StepSizeControl from '@/components/chat/StepSizeControl'
 
 it('renders in PT-BR with the dark theme', async () => {
   const onChange = vi.fn()
@@ -576,7 +576,7 @@ vs. Chromium) and there is no merged percentage.
 ### Unit coverage and the threshold ratchet
 
 `vitest.config.ts` sets `test.coverage` to the `v8` provider over
-`src/**/*.{ts,tsx}`, excluding `src/**/*.test.*`, `src/test/**` and
+`src/**/*.{ts,tsx}`, excluding `src/**/*.test.*`, `src/tests/**` and
 `src/main.tsx`. A source file with no tests still appears at 0% because the
 include glob lists the whole tree.
 
@@ -687,7 +687,7 @@ Every green push to `main` publishes the built SPA to **https://saamanthacosta.g
 - Pull requests and feature-branch pushes run CI only; `deploy.yml` is never triggered for their PR runs and fork PRs cannot satisfy the push-to-`main` guard.
 - Deployments share one `pages` concurrency group with `cancel-in-progress: false`, so overlapping runs serialize and an older run cannot overwrite a newer deployment. `ci.yml` keeps its own per-ref `cancel-in-progress: true` behavior.
 
-**Base path and overrides:** the Vite build reads `BASE_PATH` (`vite.config.ts` → `src/lib/build/base-path.ts`), which is normalized to leading/trailing slashes and defaults to `/` for local dev, preview, Playwright and Docker. The deploy workflow sets it from the repository variable `PAGES_BASE_PATH`, defaulting to `/roadmap/` when unset or malformed. To serve a user site, organization root or custom domain, set `PAGES_BASE_PATH=/` (or another subpath such as `/my-app/`). The deploy build verifies `dist/index.html` references `<base>assets/` before uploading.
+**Base path and overrides:** the Vite build reads `BASE_PATH` (`vite.config.ts` → `src/utils/build/base-path.ts`), which is normalized to leading/trailing slashes and defaults to `/` for local dev, preview, Playwright and Docker. The deploy workflow sets it from the repository variable `PAGES_BASE_PATH`, defaulting to `/roadmap/` when unset or malformed. To serve a user site, organization root or custom domain, set `PAGES_BASE_PATH=/` (or another subpath such as `/my-app/`). The deploy build verifies `dist/index.html` references `<base>assets/` before uploading.
 
 **Source maps:** local and CI coverage builds keep `build.sourcemap` enabled so the E2E report maps the served bundle back to `src/**`. The deploy build sets `SOURCE_MAP=false`, and the workflow fails if any `.map` file appears in `dist/`.
 
@@ -827,78 +827,108 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 │   └── README.md           # Deploy prerequisites, secrets, client wiring
 └── src/
     ├── main.tsx            # React root
-    ├── test/               # Shared jsdom helpers (ROADMAP-40)
+    ├── index.css           # Tailwind entry, imported by main.tsx
+    ├── tests/              # Unit + DOM tests mirroring src/ + shared helpers
     │   ├── setup.ts             # jest-dom, cleanup, storage/mocks/timers reset
     │   ├── browser-stubs.ts     # matchMedia, rAF, object URL and <dialog> stubs
     │   ├── render.tsx           # renderWithProviders + user-event + locale/theme seeding
-    │   └── fixtures.ts          # Roadmap, study kit, settings and session fixtures
-    ├── index.css           # Tailwind entry, imported by main.tsx
-    ├── components/
-    │   ├── App.tsx          # Chat shell — sessions, study rail, message list, composer, send handler
-    │   ├── App.test.tsx     # jsdom smoke test for the chat shell
-    │   ├── AppHeader.tsx    # Title + language/theme/settings controls + mobile sidebar and study-tools toggles
-    │   ├── ChatSidebar.tsx  # Session list; fixed column + native <dialog> mobile drawer
-    │   ├── StudyToolsPanel.tsx # Study rail / drawer: five tools, generation, errors, PDF action
-    │   ├── QuestionCards.tsx    # Choice + free-input practice with local grading and progress
-    │   ├── InterviewQuestions.tsx # Model answers, tips and confident/review self-marks
-    │   ├── StudyCards.tsx       # Flip deck with navigation, shuffle and known/review marks
-    │   ├── MindMap.tsx          # Accessible single-root tree with keyboard traversal
-    │   ├── RoadmapGraph.tsx # Layered DAG: SVG edges + positioned card buttons
-    │   ├── RoadmapNodeDialog.tsx # Native <dialog> with node details
-    │   └── SettingsPanel.tsx # Provider / key-or-token / model / base-URL panel
-    ├── lambda/          # Streaming proxy (ROADMAP-4), excluded from the client bundle
-    │   ├── handler.ts           # Function URL handler: auth, route, stream, CORS, abort
-    │   ├── upstream.ts          # Pure path → upstream mapping, header lists, token compare
-    │   └── handler.test.ts      # Local upstream HTTP server + fake response stream
-    └── lib/
-        ├── chat/            # Multi-session store (ROADMAP-34)
-        │   ├── sessions.ts         # ChatSession + studyKit, .v2 load/save, .v1 migration, normalize, cap/prune
-        │   ├── sessions.test.ts    # Parse/version/corrupt, v1→v2 migration, studyKit normalization, cap/prune, storage failures
-        │   └── use-chat-sessions.ts # React binding + draft rule + updateStudyKit + debounced persistence
-        ├── study/           # Per-session study tools (ROADMAP-37)
-        │   ├── types.ts             # StudyKit, question/interview/study cards, mind map, attempts and marks
-        │   ├── prompts.ts           # JSON-only prompts per artifact + optional answer-feedback prompt
-        │   ├── parse-study.ts       # Defensive artifact validation + storage normalization
-        │   ├── generate.ts          # One-shot generation over createChatStream, typed results
-        │   ├── validate-answer.ts   # Case/whitespace/accent-tolerant local grading
-        │   ├── export-session-pdf.ts # Paginated text study-plan PDF
-        │   └── *.test.ts            # Prompts, parsing, generation, grading, PDF lines/filename/pagination
-        ├── llm/             # Provider-agnostic adapter layer (ROADMAP-14)
-        │   ├── types.ts             # ChatRequest, StreamDelta, ProviderConfig, ProviderError, LLMProvider
-        │   ├── registry.ts          # id → adapter map + getProvider()
-        │   ├── openai.ts            # OpenAI adapter
-        │   ├── anthropic.ts         # Anthropic adapter
-        │   ├── openai-compatible.ts # Groq / OpenRouter / Together / Ollama / LM Studio
-        │   ├── sse.ts               # SSE frame parser
-        │   ├── errors.ts            # HTTP/transport failures → typed ProviderError
-        │   ├── transport.ts         # fetch + AbortSignal passthrough + request timeout
-        │   ├── validate.ts          # Draft-only one-shot config check with its own whole-request budget
-        │   ├── error-hints.ts       # Cause-specific failure classification shared by chat + settings
-        │   ├── hint-keys.ts         # ProviderFailureKind → chat.errorHint.* message keys
-        │   └── *.test.ts            # Vitest conformance + unit tests
-        ├── roadmap/         # Structured-output contract + renderer core (ROADMAP-2/3)
-        │   ├── types.ts             # Roadmap, RoadmapNode, RoadmapParseResult, roadmapEdges()
-        │   ├── parse-roadmap.ts     # Tolerant extraction + hand-rolled validator
-        │   ├── parse-roadmap.test.ts # Vitest coverage for every contract case
-        │   ├── off-topic.ts         # OFF_TOPIC: sentinel detection (pure, no I/O)
-        │   ├── off-topic.test.ts    # Case/whitespace/quotes/JSON-string coverage
-        │   ├── layout.ts            # Deterministic layered layout (levels, positions, canvas)
-        │   ├── layout.test.ts       # Vitest coverage for levels, geometry, cycle guard
-        │   ├── prompt.ts            # buildRoadmapSystemPrompt + STEP_RANGES + off-topic rules
-        │   └── prompt.test.ts       # Vitest coverage for every size band and the contract
-        ├── settings/        # Versioned localStorage settings (ROADMAP-12/17/21)
-        │   ├── llm-settings.ts      # load/save-with-persisted, maskKey, storage probe + cross-tab helper, roadmap.llm.settings.v1
-        │   ├── llm-settings.test.ts # Round-trip, fallback, failure, maskKey and storage-event coverage
-        │   ├── draft.ts             # reconcileSettingsDraft: clean adopts in full, dirty keeps edited fields only
-        │   ├── draft.test.ts        # Clean/dirty/mixed merge, Clear key and provider-boundary coverage
-        │   └── use-llm-settings.ts  # React binding: save, clearKey, storage status, cross-tab adoption
-        └── streaming/       # Token-by-token stream engine + React binding (ROADMAP-13/6)
-            ├── chat-stream.ts       # createChatStream: coalesced, abortable, error-mapped
-            ├── chat-stream.test.ts  # Vitest coverage for the engine
-            ├── stream-phase.ts      # Visible turn phase (incl. off-topic) + progress helper
-            ├── stream-phase.test.ts # Vitest coverage for phase precedence
-            ├── use-chat-stream.ts   # useChatStream: controlled history → streamed messages → per-turn roadmap
-            └── use-chat-stream.test.ts # Vitest coverage for request assembly, composition + per-turn finalization
+    │   ├── fixtures.ts          # Roadmap, study kit, settings and session fixtures
+    │   ├── a11y.ts              # axe-core WCAG A/AA gate and per-scan JSON writer
+    │   ├── components/          # Mirror of src/components/** (chat, roadmap, settings, study, ui)
+    │   ├── hooks/               # Mirror of src/hooks/** (streaming/use-chat-stream.test.ts)
+    │   ├── i18n/                # Mirror of src/i18n/** (locale.test.ts, dictionaries.test.ts)
+    │   ├── lambda/              # Mirror of src/lambda/** (handler.test.ts)
+    │   ├── services/            # Mirror of src/services/** (chat, llm, settings, streaming, study)
+    │   └── utils/               # Mirror of src/utils/** (build, roadmap, settings, streaming, study, theme)
+    ├── types/              # Shared domain models
+    │   ├── roadmap.ts           # Roadmap, RoadmapNode, RoadmapParseResult, roadmapEdges()
+    │   └── study.ts             # StudyKit, question/interview/study cards, mind map, attempts and marks
+    ├── utils/              # Pure, unit-tested helpers
+    │   ├── download.ts          # Blob download helper
+    │   ├── build/
+    │   │   └── base-path.ts     # normalizeBasePath for Vite/deploy base paths
+    │   ├── theme/
+    │   │   └── theme.ts         # Theme modes, storage key and resolution
+    │   ├── settings/
+    │   │   └── draft.ts         # reconcileSettingsDraft: clean adopts in full, dirty keeps edited fields only
+    │   ├── roadmap/         # Structured-output contract + renderer core (ROADMAP-2/3)
+    │   │   ├── parse-roadmap.ts     # Tolerant extraction + hand-rolled validator
+    │   │   ├── off-topic.ts         # OFF_TOPIC: sentinel detection
+    │   │   ├── layout.ts            # Deterministic layered layout (levels, positions, canvas)
+    │   │   ├── prompt.ts            # buildRoadmapSystemPrompt + STEP_RANGES + off-topic rules
+    │   │   ├── node-chat-prompt.ts  # Node-scoped chat system prompt
+    │   │   └── export-file.ts       # Roadmap export filename slugging
+    │   ├── study/
+    │   │   ├── parse-study.ts       # Defensive artifact validation + storage normalization
+    │   │   ├── prompts.ts           # JSON-only prompts per artifact + answer-feedback prompt
+    │   │   ├── progress.ts          # Study progress, weak spots and counts
+    │   │   └── validate-answer.ts   # Case/whitespace/accent-tolerant local grading
+    │   └── streaming/
+    │       └── stream-phase.ts      # Visible turn phase (incl. off-topic) + progress helper
+    ├── hooks/              # React bindings
+    │   ├── chat/use-chat-sessions.ts
+    │   ├── settings/use-llm-settings.ts
+    │   ├── streaming/use-chat-stream.ts
+    │   └── theme/use-theme.ts
+    ├── services/           # External I/O, providers, persistence and export
+    │   ├── chat/
+    │   │   └── sessions.ts          # ChatSession + studyKit, .v2 load/save, .v1 migration, normalize, cap/prune
+    │   ├── llm/            # Provider-agnostic adapter layer (ROADMAP-14)
+    │   │   ├── types.ts         # ChatRequest, StreamDelta, ProviderConfig, ProviderError, LLMProvider
+    │   │   ├── registry.ts      # id → adapter map + getProvider()
+    │   │   ├── openai.ts        # OpenAI adapter
+    │   │   ├── anthropic.ts     # Anthropic adapter
+    │   │   ├── openai-compatible.ts # Groq / OpenRouter / Together / Ollama / LM Studio
+    │   │   ├── sse.ts           # SSE frame parser
+    │   │   ├── errors.ts        # HTTP/transport failures → typed ProviderError
+    │   │   ├── transport.ts     # fetch + AbortSignal passthrough + request timeout
+    │   │   ├── validate.ts      # Draft-only one-shot config check with its own whole-request budget
+    │   │   ├── error-hints.ts   # Cause-specific failure classification shared by chat + settings
+    │   │   └── hint-keys.ts     # ProviderFailureKind → chat.errorHint.* message keys
+    │   ├── roadmap/
+    │   │   ├── export-image.ts  # JPEG rasterization with html-to-image
+    │   │   └── export-pdf.ts    # Single-page jsPDF wrapper for the exported JPEG
+    │   ├── settings/
+    │   │   └── llm-settings.ts  # Versioned localStorage settings, maskKey, storage probe, cross-tab helper
+    │   ├── streaming/
+    │   │   └── chat-stream.ts   # createChatStream: coalesced, abortable, error-mapped
+    │   └── study/
+    │       ├── generate.ts          # One-shot generation over createChatStream, typed results
+    │       └── export-session-pdf.ts # Paginated text study-plan PDF
+    ├── i18n/               # Dictionaries, locale selection and provider
+    │   ├── locale.ts
+    │   ├── translate.ts
+    │   ├── i18n-context.tsx
+    │   └── dictionaries/
+    │       ├── en-US.ts
+    │       └── pt-BR.ts
+    ├── components/         # UI components grouped by domain (tests in src/tests/components/)
+    │   ├── ui/             # Base* primitives (ROADMAP-48): BaseBadge, BaseButton, BaseDialog, BaseIconButton, BaseInput, BaseNotice, BaseSelect, BaseTextarea, BaseTypography, styles, useMediaQuery, index
+    │   ├── chat/
+    │   │   ├── App.tsx             # Chat shell — sessions, study rail, message list, composer, send handler
+    │   │   ├── AppHeader.tsx       # Title + language/theme/settings controls + mobile toggles
+    │   │   ├── ChatSidebar.tsx     # Session list; fixed column + native <dialog> mobile drawer
+    │   │   ├── StepSizeControl.tsx # Approximate steps segmented control
+    │   │   ├── StreamingStatus.tsx # Streaming progress/status indicator
+    │   │   └── TurnNotice.tsx      # Per-turn error, invalid-roadmap and off-topic notices
+    │   ├── roadmap/
+    │   │   ├── RoadmapGraph.tsx        # Layered DAG: SVG edges + positioned card buttons + export
+    │   │   ├── RoadmapNodeDialog.tsx   # Native <dialog> with node details
+    │   │   └── RoadmapNodeChat.tsx     # Per-node follow-up chat
+    │   ├── settings/
+    │   │   ├── SettingsModal.tsx   # Modal wrapper around SettingsPanel
+    │   │   └── SettingsPanel.tsx   # Provider / key-or-token / model / base-URL panel + test configuration
+    │   └── study/
+    │       ├── StudyToolsPanel.tsx      # Study rail / drawer: five tools, generation, errors, PDF action
+    │       ├── CheatSheet.tsx           # Concise key-points sheet
+    │       ├── QuestionCards.tsx        # Choice + free-input practice with local grading and progress
+    │       ├── InterviewQuestions.tsx   # Model answers, tips and confident/review self-marks
+    │       ├── StudyCards.tsx           # Flip deck with navigation, shuffle and known/review marks
+    │       ├── MindMap.tsx              # Accessible single-root tree with keyboard traversal
+    │       └── StudyProgressCard.tsx    # Weak spots and per-artifact study progress
+    └── lambda/             # Streaming proxy (ROADMAP-4), excluded from the client bundle
+        ├── handler.ts           # Function URL handler: auth, route, stream, CORS, abort
+        └── upstream.ts          # Pure path → upstream mapping, header lists, token compare
 ```
 
 ---
@@ -909,15 +939,15 @@ The Playwright smoke test that consumes these ids is `ROADMAP-41`; this inventor
 
 - Vite + React 19 + TypeScript + Tailwind scaffolding
 - Chat UI: message list, text input, send button, streamed `ChatMessage[]` history with role labels
-- Streaming wiring (`src/lib/streaming/use-chat-stream.ts`, `src/components/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, and terminal failures render as per-turn in-chat cards (`TurnNotice`) with a cause-specific hint, HTTP status and the provider body behind a disclosure; invalid replies get an amber warning card while idle/loading/streaming/stopped/no-key states stay distinct
-- Chat sessions (`src/lib/chat/`, `src/components/ChatSidebar.tsx`): one isolated transcript per topic with per-session step size and study kit, persisted to `roadmap.chat.sessions.v2` with in-memory migration from `.v1` (defensive parse, 50-session cap with least-recently-updated pruning, in-memory fallback), a newest-first sidebar with inline rename and confirmed delete, and a mobile native-`<dialog>` drawer opened from the header
-- Study tools (`src/lib/study/`, `src/components/StudyToolsPanel.tsx`): a per-session right rail (drawer below `lg`) with question cards, interview questions, resume PDF, study cards and mind map; artifacts are generated from the latest settled roadmap through the headless stream engine, validated and persisted with the session, while local grading, attempts and self-marks survive reloads and session switches
-- Roadmap contract (`src/lib/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `buildRoadmapSystemPrompt` with `STEP_RANGES`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
-- Roadmap size + off-topic refusal (`src/lib/roadmap/prompt.ts`, `src/lib/roadmap/off-topic.ts`, `src/components/StepSizeControl.tsx`, `src/components/TurnNotice.tsx`, `src/lib/streaming/stream-phase.ts`): an *Approximate steps* control (Auto 5–12 default, Compact 5–7, Standard 8–12, Detailed 13–20) rebuilds the next request's prompt without touching earlier graphs; an `OFF_TOPIC:` reply becomes its own `off-topic` phase and a politely announced amber notice card (model sentence or fallback copy plus a study-topic hint), never the invalid-roadmap warning, while a missing/malformed sentinel still falls back to it
-- Roadmap renderer (`src/lib/roadmap/layout.ts`, `src/components/RoadmapGraph.tsx`, `src/components/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
-- Settings panel + store (`src/lib/settings/`, `src/components/SettingsPanel.tsx`): provider/key-or-token/model/base-URL inputs driven by the registry, base URL editable for every provider, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`, and a hardened persistence contract — storage probe and `persisted` result, non-blocking "won't persist" notice, and field-level draft reconciliation that keeps edited fields while adopting untouched ones from Clear key or a cross-tab save
-- Configuration test (`src/lib/llm/validate.ts`, `src/components/SettingsPanel.tsx`): a draft-only **Test configuration** action sends one tiny streaming request with its own ~12 s budget, reuses the chat error hints and reports the resolved model plus elapsed time on success or a cause-specific failure with HTTP status and provider detail; edits, closing the modal or clearing the key abort silently, and Save is unchanged
-- LLM adapter layer (`src/lib/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
+- Streaming wiring (`src/hooks/streaming/use-chat-stream.ts`, `src/components/chat/App.tsx`): composer sends through the adapter registry via `createChatStream`, replies render token-by-token, Stop aborts and keeps the partial reply marked *stopped*, and terminal failures render as per-turn in-chat cards (`TurnNotice`) with a cause-specific hint, HTTP status and the provider body behind a disclosure; invalid replies get an amber warning card while idle/loading/streaming/stopped/no-key states stay distinct
+- Chat sessions (`src/services/chat/`, `src/components/chat/ChatSidebar.tsx`): one isolated transcript per topic with per-session step size and study kit, persisted to `roadmap.chat.sessions.v2` with in-memory migration from `.v1` (defensive parse, 50-session cap with least-recently-updated pruning, in-memory fallback), a newest-first sidebar with inline rename and confirmed delete, and a mobile native-`<dialog>` drawer opened from the header
+- Study tools (`src/services/study/` + `src/utils/study/`, `src/components/study/StudyToolsPanel.tsx`): a per-session right rail (drawer below `lg`) with question cards, interview questions, resume PDF, study cards and mind map; artifacts are generated from the latest settled roadmap through the headless stream engine, validated and persisted with the session, while local grading, attempts and self-marks survive reloads and session switches
+- Roadmap contract (`src/types/roadmap.ts` + `src/utils/roadmap/`): typed graph schema, tolerant JSON extraction, hand-rolled validator (schema + duplicate/unknown/self prerequisites + cycles) and `buildRoadmapSystemPrompt` with `STEP_RANGES`; `useChatStream` injects the prompt as a request-only `system` message and attaches `roadmap` / `roadmapError` to the assistant turn that produced them
+- Roadmap size + off-topic refusal (`src/utils/roadmap/prompt.ts`, `src/utils/roadmap/off-topic.ts`, `src/components/chat/StepSizeControl.tsx`, `src/components/chat/TurnNotice.tsx`, `src/utils/streaming/stream-phase.ts`): an *Approximate steps* control (Auto 5–12 default, Compact 5–7, Standard 8–12, Detailed 13–20) rebuilds the next request's prompt without touching earlier graphs; an `OFF_TOPIC:` reply becomes its own `off-topic` phase and a politely announced amber notice card (model sentence or fallback copy plus a study-topic hint), never the invalid-roadmap warning, while a missing/malformed sentinel still falls back to it
+- Roadmap renderer (`src/utils/roadmap/layout.ts`, `src/components/roadmap/RoadmapGraph.tsx`, `src/components/roadmap/RoadmapNodeDialog.tsx`): deterministic top-down layered DAG with SVG connectors and clickable HTML cards, a native details dialog with resources and prerequisites, per-turn graphs, a *View raw reply* disclosure, and plain-text fallback for invalid or incomplete replies
+- Settings panel + store (`src/services/settings/`, `src/components/settings/SettingsPanel.tsx`): provider/key-or-token/model/base-URL inputs driven by the registry, base URL editable for every provider, persisted to `roadmap.llm.settings.v1`, key masked after save, Send gated on `isConfigured(...)`, and a hardened persistence contract — storage probe and `persisted` result, non-blocking "won't persist" notice, and field-level draft reconciliation that keeps edited fields while adopting untouched ones from Clear key or a cross-tab save
+- Configuration test (`src/services/llm/validate.ts`, `src/components/settings/SettingsPanel.tsx`): a draft-only **Test configuration** action sends one tiny streaming request with its own ~12 s budget, reuses the chat error hints and reports the resolved model plus elapsed time on success or a cause-specific failure with HTTP status and provider detail; edits, closing the modal or clearing the key abort silently, and Save is unchanged
+- LLM adapter layer (`src/services/llm/`): registry + OpenAI / Anthropic / OpenAI-compatible adapters, shared SSE parsing, typed `ProviderError`s, abort handling and explicit config injection
 - Streaming proxy (`src/lambda/`, `scripts/lambda-local.mjs`, `infra/`): transparent OpenAI/Anthropic/compatible SSE pass-through behind a Function URL, proxy-token gate, client credential stripping, CORS on success/error/preflight, upstream abort on client disconnect, chunk-by-chunk streaming tests, local harness and a SAM template. Deploying is a separate step.
 - Type-check and test tooling: `tsconfig.json`, `pnpm typecheck` and Vitest (`pnpm test`)
 - Hermetic Playwright E2E suite (`e2e/`, `playwright.config.ts`, ROADMAP-41): real production build, desktop + mobile Chromium, worker-local SSE mock server, seeded `localStorage`, and coverage of first-run, settings, streaming/abort, roadmap, sessions, study tools, preferences and storage failures — no keys and no external network
