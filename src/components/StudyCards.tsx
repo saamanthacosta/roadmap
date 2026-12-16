@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import type { StudyCardMark, StudyCardSet } from '../lib/study/types'
+import { BaseButton, BaseTypography } from './ui'
 
 export interface StudyCardsProps {
   set: StudyCardSet
@@ -49,9 +50,14 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
 
   if (visibleCards.length === 0) {
     return (
-      <p data-testid="study-card-empty" className="px-2 py-4 text-xs text-fg-muted">
+      <BaseTypography
+        as="p"
+        variant="caption"
+        data-testid="study-card-empty"
+        className="px-2 py-4"
+      >
         {weakIds ? t('study.review.emptyArtifact') : t('study.cards.empty')}
-      </p>
+      </BaseTypography>
     )
   }
 
@@ -90,85 +96,89 @@ export default function StudyCards({ set, onUpdate, weakIds }: StudyCardsProps) 
             total: safeOrder.length,
           })}
         </span>
-        <button
+        <BaseButton
           type="button"
+          variant="outline"
+          size="xs"
           data-testid="study-card-shuffle-button"
           onClick={shuffle}
           disabled={single}
-          className="rounded-md border border-border px-2 py-1 font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
+          className="text-fg"
         >
           {t('study.cards.shuffle')}
-        </button>
+        </BaseButton>
       </div>
 
-      <button
+      <BaseButton
         type="button"
+        variant="unstyled"
+        size="none"
         data-testid="study-card-flip-button"
         data-card-id={card.id}
         onClick={() => setFlipped((current) => !current)}
-        className="flex min-h-[9rem] w-full flex-col items-start gap-2 rounded-xl border border-border bg-surface p-4 text-left shadow-sm transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="flex min-h-[9rem] w-full flex-col items-start gap-2 rounded-xl border border-border bg-surface p-4 text-left !font-normal shadow-sm transition-colors hover:border-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
+        <BaseTypography as="span" variant="fine">
           {flipped ? t('study.cards.back') : t('study.cards.front')}
-        </span>
+        </BaseTypography>
         <span className="min-w-0 break-words text-sm text-fg">
           {flipped ? card.back : card.front}
         </span>
         <span className="sr-only">{t('study.cards.flip')}</span>
-      </button>
+      </BaseButton>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1">
-          <button
+          <BaseButton
             type="button"
+            variant="outline"
+            size="xs"
             data-testid="study-card-prev-button"
             onClick={() => go(-1)}
             disabled={single}
-            className="rounded-md border border-border px-2 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
+            className="text-fg"
           >
             {t('study.cards.previous')}
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             type="button"
+            variant="outline"
+            size="xs"
             data-testid="study-card-next-button"
             onClick={() => go(1)}
             disabled={single}
-            className="rounded-md border border-border px-2 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
+            className="text-fg"
           >
             {t('study.cards.next')}
-          </button>
+          </BaseButton>
         </div>
 
         <div className="flex gap-1" role="group" aria-label={t('study.cards.progress', {
           current: Math.min(index, safeOrder.length - 1) + 1,
           total: safeOrder.length,
         })}>
-          <button
+          <BaseButton
             type="button"
+            variant={mark === 'known' ? 'success-soft' : 'outline'}
+            size="xs"
             data-testid="study-card-known-button"
             aria-pressed={mark === 'known'}
             onClick={() => markCard('known')}
-            className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-success ${
-              mark === 'known'
-                ? 'bg-status-success/15 text-status-success'
-                : 'border border-border text-fg hover:bg-surface-muted'
-            }`}
+            className={mark === 'known' ? '' : 'text-fg'}
           >
             {t('study.cards.known')}
-          </button>
-          <button
+          </BaseButton>
+          <BaseButton
             type="button"
+            variant={mark === 'review' ? 'warning-soft' : 'outline'}
+            size="xs"
             data-testid="study-card-review-button"
             aria-pressed={mark === 'review'}
             onClick={() => markCard('review')}
-            className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning ${
-              mark === 'review'
-                ? 'bg-status-warning/15 text-status-warning'
-                : 'border border-border text-fg hover:bg-surface-muted'
-            }`}
+            className={mark === 'review' ? '' : 'text-fg'}
           >
             {t('study.cards.review')}
-          </button>
+          </BaseButton>
         </div>
       </div>
     </div>

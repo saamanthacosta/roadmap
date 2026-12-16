@@ -7,6 +7,7 @@
  */
 import { useI18n } from '../lib/i18n/i18n-context'
 import type { CheatSheet as CheatSheetData } from '../lib/study/types'
+import { BaseTypography } from './ui'
 
 export interface CheatSheetProps {
   cheatSheet: CheatSheetData
@@ -16,7 +17,16 @@ export default function CheatSheet({ cheatSheet }: CheatSheetProps) {
   const { t } = useI18n()
 
   if (cheatSheet.sections.length === 0) {
-    return <p data-testid="cheat-sheet-empty" className="px-2 py-4 text-xs text-fg-muted">{t('study.cheatSheet.empty')}</p>
+    return (
+      <BaseTypography
+        as="p"
+        variant="caption"
+        data-testid="cheat-sheet-empty"
+        className="px-2 py-4"
+      >
+        {t('study.cheatSheet.empty')}
+      </BaseTypography>
+    )
   }
 
   return (
@@ -32,7 +42,13 @@ export default function CheatSheet({ cheatSheet }: CheatSheetProps) {
           data-testid="cheat-sheet-section"
           className="rounded-lg border border-border bg-surface p-3"
         >
-          <h4 className="break-words text-sm font-semibold text-fg">{section.title}</h4>
+          <BaseTypography
+            as="h4"
+            variant="titleSm"
+            className="break-words"
+          >
+            {section.title}
+          </BaseTypography>
           <ul
             aria-label={section.title}
             className="mt-1.5 list-disc space-y-1 pl-4 text-sm text-fg-body"

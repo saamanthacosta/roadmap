@@ -10,6 +10,7 @@
 import { useI18n } from '../lib/i18n/i18n-context'
 import { studyProgress, weakSpotCount, weakSpots } from '../lib/study/progress'
 import type { StudyArtifactId, StudyKit } from '../lib/study/types'
+import { BaseButton, BaseTypography } from './ui'
 
 export interface StudyProgressCardProps {
   kit: StudyKit
@@ -32,7 +33,13 @@ function ProgressRow({ label, valueText, value, max, barLabel, artifact }: Progr
   return (
     <div data-testid="study-progress-row" data-artifact={artifact}>
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="min-w-0 truncate font-medium text-fg">{label}</span>
+        <BaseTypography
+          as="span"
+          variant="plain"
+          className="min-w-0 truncate font-medium text-fg"
+        >
+          {label}
+        </BaseTypography>
         <span className="shrink-0 text-fg-muted">{valueText}</span>
       </div>
       <div
@@ -78,9 +85,9 @@ export default function StudyProgressCard({
       data-testid="study-progress"
       className="space-y-2 rounded-lg border border-border bg-surface p-3"
     >
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
+      <BaseTypography as="h3" variant="overline">
         {t('study.progress.title')}
-      </h3>
+      </BaseTypography>
 
       <div className="space-y-2">
         {hasQuestionCards && (
@@ -125,18 +132,25 @@ export default function StudyProgressCard({
       </div>
 
       {weakCount > 0 ? (
-        <button
+        <BaseButton
           type="button"
+          variant="primary"
+          size="none"
           data-testid="study-progress-review-button"
           onClick={onReview}
-          className="w-full rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium text-surface-raised transition-colors hover:bg-accent-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="w-full rounded-md px-2.5 py-1.5 text-xs"
         >
           {t('study.review.action', { count: weakCount })}
-        </button>
+        </BaseButton>
       ) : (
-        <p role="status" data-testid="study-progress-nothing-due" className="text-xs text-fg-muted">
+        <BaseTypography
+          as="p"
+          variant="caption"
+          role="status"
+          data-testid="study-progress-nothing-due"
+        >
           {t('study.review.nothingDue')}
-        </p>
+        </BaseTypography>
       )}
     </section>
   )

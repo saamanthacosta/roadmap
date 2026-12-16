@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import type { MindMap as MindMapData, MindMapNode } from '../lib/study/types'
+import { BaseButton, BaseTypography } from './ui'
 
 export interface MindMapProps {
   mindMap: MindMapData
@@ -180,7 +181,16 @@ export default function MindMap({ mindMap }: MindMapProps) {
   }
 
   if (ids.size === 0) {
-    return <p data-testid="mind-map-empty" className="px-2 py-4 text-xs text-fg-muted">{t('study.mindMap.empty')}</p>
+    return (
+      <BaseTypography
+        as="p"
+        variant="caption"
+        data-testid="mind-map-empty"
+        className="px-2 py-4"
+      >
+        {t('study.mindMap.empty')}
+      </BaseTypography>
+    )
   }
 
   return (
@@ -209,8 +219,10 @@ export default function MindMap({ mindMap }: MindMapProps) {
               aria-hidden="true"
               className="absolute bottom-0 left-0 top-0 w-px bg-border"
             />
-            <button
+            <BaseButton
               type="button"
+              variant="unstyled"
+              size="none"
               data-tree-node={node.id}
               data-testid="mind-map-node"
               data-node-id={node.id}
@@ -220,11 +232,11 @@ export default function MindMap({ mindMap }: MindMapProps) {
               onClick={() => {
                 if (hasChildren) toggle(node.id)
               }}
-              className="flex w-full min-w-0 items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-sm text-fg-body transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="flex w-full min-w-0 items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-sm !font-normal text-fg-body transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <TreeMarker state={!hasChildren ? 'leaf' : open ? 'open' : 'closed'} />
               <span className="min-w-0 break-words">{node.label}</span>
-            </button>
+            </BaseButton>
           </li>
         )
       })}

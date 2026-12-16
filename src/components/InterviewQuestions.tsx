@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import type { InterviewMark, InterviewQuestionSet } from '../lib/study/types'
+import { BaseButton, BaseTypography } from './ui'
 
 export interface InterviewQuestionsProps {
   set: InterviewQuestionSet
@@ -30,9 +31,14 @@ export default function InterviewQuestions({
 
   if (questions.length === 0) {
     return (
-      <p data-testid="interview-empty" className="px-2 py-4 text-xs text-fg-muted">
+      <BaseTypography
+        as="p"
+        variant="caption"
+        data-testid="interview-empty"
+        className="px-2 py-4"
+      >
         {weakIds ? t('study.review.emptyArtifact') : t('study.interview.empty')}
-      </p>
+      </BaseTypography>
     )
   }
 
@@ -76,60 +82,58 @@ export default function InterviewQuestions({
             </p>
 
             <div className="mt-2 flex flex-wrap items-center gap-1">
-              <button
+              <BaseButton
                 type="button"
+                variant="outline"
+                size="xs"
                 data-testid="interview-reveal-button"
                 aria-expanded={open}
                 onClick={() => toggleReveal(question.id)}
-                className="rounded-md border border-border px-2 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="text-fg"
               >
                 {open
                   ? t('study.interview.hideAnswer')
                   : t('study.interview.showAnswer')}
-              </button>
-              <button
+              </BaseButton>
+              <BaseButton
                 type="button"
+                variant={markValue === 'confident' ? 'success-soft' : 'outline'}
+                size="xs"
                 data-testid="interview-confident-button"
                 aria-pressed={markValue === 'confident'}
                 onClick={() => mark(question.id, 'confident')}
-                className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-success ${
-                  markValue === 'confident'
-                    ? 'bg-status-success/15 text-status-success'
-                    : 'border border-border text-fg hover:bg-surface-muted'
-                }`}
+                className={markValue === 'confident' ? '' : 'text-fg'}
               >
                 {t('study.interview.confident')}
-              </button>
-              <button
+              </BaseButton>
+              <BaseButton
                 type="button"
+                variant={markValue === 'review' ? 'warning-soft' : 'outline'}
+                size="xs"
                 data-testid="interview-review-button"
                 aria-pressed={markValue === 'review'}
                 onClick={() => mark(question.id, 'review')}
-                className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-warning ${
-                  markValue === 'review'
-                    ? 'bg-status-warning/15 text-status-warning'
-                    : 'border border-border text-fg hover:bg-surface-muted'
-                }`}
+                className={markValue === 'review' ? '' : 'text-fg'}
               >
                 {t('study.interview.review')}
-              </button>
+              </BaseButton>
             </div>
 
             {open && (
               <div data-testid="interview-answer" className="mt-2 space-y-2 border-t border-border pt-2">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
+                  <BaseTypography as="p" variant="fine">
                     {t('study.interview.modelAnswer')}
-                  </p>
-                  <p className="mt-1 whitespace-pre-wrap break-words text-sm text-fg-body">
+                  </BaseTypography>
+                  <BaseTypography as="p" variant="body" className="mt-1 whitespace-pre-wrap break-words">
                     {question.answer}
-                  </p>
+                  </BaseTypography>
                 </div>
                 {question.tips.length > 0 && (
                   <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
+                    <BaseTypography as="p" variant="fine">
                       {t('study.interview.tips')}
-                    </p>
+                    </BaseTypography>
                     <ul className="mt-1 list-disc space-y-1 pl-4 text-sm text-fg-body">
                       {question.tips.map((tip, tipIndex) => (
                         <li key={tipIndex} className="break-words">
