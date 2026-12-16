@@ -8,7 +8,7 @@
  * the component calls `reset()` so an in-flight request is aborted; the hook's
  * captured `onMessagesChange` still settles the partial onto the owning node.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { MessageKey } from '../lib/i18n/dictionaries/en-US'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { buildNodeChatSystemPrompt } from '../lib/roadmap/node-chat-prompt'
@@ -58,6 +58,12 @@ export interface RoadmapNodeChatProps {
   onMessagesChange: (messages: RoadmapChatMessage[]) => void
   /** Opens AI settings; the dialog closes itself first. */
   onOpenSettings: () => void
+  /**
+   * Whether the narrow-layout Chat tab is selected. The pane is always shown at
+   * `md` and up; this only forces a composer re-measure when the hidden mobile
+   * tab becomes visible.
+   */
+  visible?: boolean
 }
 
 export default function RoadmapNodeChat({
@@ -68,6 +74,7 @@ export default function RoadmapNodeChat({
   messages,
   onMessagesChange,
   onOpenSettings,
+  visible = true,
 }: RoadmapNodeChatProps) {
   const { t } = useI18n()
   const [draft, setDraft] = useState('')
@@ -100,13 +107,34 @@ export default function RoadmapNodeChat({
     element.scrollTop = element.scrollHeight
   }, [messages])
 
-  // Grow the composer to fit its content, then scroll internally.
-  useEffect(() => {
+  // Grow the composer to fit its content, then scroll internally. The chat can
+  // mount while its ancestor <dialog> is still closed or inside the hidden
+  // narrow-layout Chat tab; a hidden textarea reports scrollHeight 0, so skip
+  // measuring (clearing any stale inline height) until it has a real layout
+  // box. Re-run when the pane is shown or its width changes so it never keeps
+  // a 0px height measured while display:none.
+  const resizeComposer = useCallback(() => {
     const element = composerRef.current
     if (!element) return
+    if (element.scrollHeight === 0) {
+      element.style.height = ''
+      return
+    }
     element.style.height = 'auto'
     element.style.height = `${Math.min(element.scrollHeight, COMPOSER_MAX_HEIGHT)}px`
-  }, [draft])
+  }, [])
+
+  useEffect(() => {
+    resizeComposer()
+  }, [draft, visible, resizeComposer])
+
+  useEffect(() => {
+    const element = composerRef.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => resizeComposer())
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [resizeComposer])
 
   const canSend = isConfigured && !streaming && draft.trim().length > 0
   const providerLabel = resolveProvider(settings.providerId).label
@@ -236,7 +264,7 @@ export default function RoadmapNodeChat({
             disabled={!isConfigured}
             aria-label={t('nodeChat.composerAria')}
             placeholder={t('nodeChat.placeholder')}
-            className="max-h-[120px] w-full min-w-0 resize-none break-words bg-transparent px-2 py-2 text-sm leading-5 text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            className="max-h-[120px] w-full min-w-0 resize-none overflow-y-auto break-words bg-transparent px-2 py-2 text-sm leading-5 text-fg placeholder:text-fg-muted focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
           />
           {streaming ? (
             <button

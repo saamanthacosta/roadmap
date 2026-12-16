@@ -126,6 +126,37 @@ test.describe('roadmap', () => {
     await expect(app.lastNodeAssistant()).toContainText('First part.')
   })
 
+  test('node chat composer accepts direct typing with a visible height', async ({ app }) => {
+    await app.start({ sessions: [roadmapSession()] })
+
+    await app.openNode('ownership')
+    await app.openNodeChatTab()
+    const chat = app.nodeChat()
+    const input = chat.getByTestId('node-chat-input')
+    await expect(input).toBeVisible()
+
+    // First paint: a real single-line height with no clipped placeholder.
+    const firstPaint = await input.evaluate((element) => ({
+      clientHeight: element.clientHeight,
+      scrollHeight: element.scrollHeight,
+    }))
+    expect(firstPaint.clientHeight).toBeGreaterThanOrEqual(20)
+    expect(firstPaint.scrollHeight).toBeLessThanOrEqual(firstPaint.clientHeight + 1)
+
+    await input.click()
+    await input.pressSequentially('Why does ownership matter?')
+    await expect(input).toHaveValue('Why does ownership matter?')
+    await expect(chat.getByTestId('node-chat-send-button')).toBeEnabled()
+
+    // Shift+Enter inserts a newline and the composer grows up to its cap.
+    await input.press('Shift+Enter')
+    await input.pressSequentially('A second line')
+    await expect(input).toHaveValue('Why does ownership matter?\nA second line')
+    const grown = await input.boundingBox()
+    expect(grown?.height ?? 0).toBeGreaterThan(firstPaint.clientHeight)
+    expect(grown?.height ?? 0).toBeLessThanOrEqual(120)
+  })
+
   test('exports the roadmap as JPEG and PDF', async ({ app }) => {
     await app.start({ sessions: [roadmapSession()] })
 

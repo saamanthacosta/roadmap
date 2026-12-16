@@ -10,7 +10,15 @@
  * own scroll container. Below that the same panels become Details/Chat tabs so
  * the dialog stays usable at phone widths without leaving the viewport.
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import { useI18n } from '../lib/i18n/i18n-context'
 import { DIFFICULTY_MESSAGE_KEYS } from '../lib/i18n/translate'
 import type { Roadmap, RoadmapNode } from '../lib/roadmap/types'
@@ -68,7 +76,10 @@ export default function RoadmapNodeDialog({
   const chatPanelId = `roadmap-node-chat-panel-${baseId}`
   const [tab, setTab] = useState<NodeTab>('details')
 
-  useEffect(() => {
+  // Open in a layout effect so the dialog is no longer display:none before the
+  // chat child's passive effects measure the composer (children run their
+  // effects before parents, so a plain useEffect here would be too late).
+  useLayoutEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
 
@@ -285,6 +296,7 @@ export default function RoadmapNodeDialog({
                 messages={nodeMessages}
                 onMessagesChange={onNodeMessagesChange}
                 onOpenSettings={openSettings}
+                visible={tab === 'chat'}
               />
             </section>
           </div>
