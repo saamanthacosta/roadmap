@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Roadmap">
+  <rect width="64" height="64" rx="13" fill="#ffffff" />
+  <g fill="none" stroke="#111111" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Route winding between the milestones -->
+    <path
+      d="M 36 15 H 42 C 52 15 52 31 42 31 H 29 M 19 31 C 9 31 9 47 19 47 H 26 M 36 47 H 41"
+      stroke-width="2.6"
+    />
+    <!-- Milestone nodes -->
+    <circle cx="31" cy="15" r="5" stroke-width="2.6" />
+    <circle cx="24" cy="31" r="5" stroke-width="2.6" />
+    <circle cx="31" cy="47" r="5" stroke-width="2.6" />
+    <!-- Start milestone with arrow -->
+    <circle cx="14" cy="15" r="8" stroke-width="2.6" />
+    <path d="M 10 11.5 H 15 V 9.5 L 19.5 15 L 15 20.5 V 18.5 H 10 Z" stroke-width="1.8" />
+    <!-- End milestone with check -->
+    <circle cx="49" cy="47" r="8" stroke-width="2.6" />
+    <path d="M 45.5 47.5 L 48 50.5 L 52.8 44.8" stroke-width="2.2" />
+  </g>
+</svg>
