@@ -23,7 +23,10 @@ describe('BaseSelect', () => {
     expect(select.tagName).toBe('SELECT')
     expect(select.className).toContain('min-h-11')
     expect(select.className).toContain('px-4')
+    expect(select.className).toContain('pr-11')
+    expect(select.className).toContain('appearance-none')
     expect(select.className).toContain('py-3')
+    expect(screen.getByTestId('select-chevron')).toHaveClass('right-4')
     expect(screen.getByRole('option', { name: 'Anthropic' })).toBeInTheDocument()
 
     await user.selectOptions(select, 'anthropic')

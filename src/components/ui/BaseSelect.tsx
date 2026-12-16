@@ -65,27 +65,44 @@ export const BaseSelect = forwardRef<HTMLSelectElement, BaseSelectProps>(
     const invalid = ariaInvalid ?? (error ? true : undefined)
 
     const control = (
-      <select
-        ref={ref}
-        id={inputId}
-        aria-invalid={invalid}
-        aria-describedby={describedBy}
-        className={cx(
-          selectBaseClass,
-          fieldBaseClass,
-          invalid === true && fieldInvalidClass,
-          className,
-        )}
-        {...rest}
-      >
-        {options
-          ? options.map((option) => (
-              <option key={option.value} value={option.value} disabled={option.disabled}>
-                {option.label}
-              </option>
-            ))
-          : children}
-      </select>
+      <div className="relative">
+        <select
+          ref={ref}
+          id={inputId}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
+          className={cx(
+            selectBaseClass,
+            fieldBaseClass,
+            invalid === true && fieldInvalidClass,
+            className,
+          )}
+          {...rest}
+        >
+          {options
+            ? options.map((option) => (
+                <option key={option.value} value={option.value} disabled={option.disabled}>
+                  {option.label}
+                </option>
+              ))
+            : children}
+        </select>
+        <svg
+          aria-hidden="true"
+          data-testid="select-chevron"
+          viewBox="0 0 20 20"
+          fill="none"
+          className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted"
+        >
+          <path
+            d="M5 7.5 10 12.5 15 7.5"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
     )
 
     if (!label && !helperText && !error) return control

@@ -124,7 +124,7 @@ export const fieldInvalidClass =
   'border-status-danger focus-visible:outline-status-danger'
 
 export const selectBaseClass =
-  'min-h-11 w-full rounded border border-border bg-surface-raised px-4 py-3 text-sm text-fg [&>option]:px-2 [&>option]:py-2 dark:bg-surface'
+  'min-h-11 w-full appearance-none rounded border border-border bg-surface-raised px-4 py-3 pr-11 text-sm text-fg [&>option]:px-2 [&>option]:py-2 dark:bg-surface'
 
 export const textareaVariants = {
   default:
